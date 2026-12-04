@@ -3,3 +3,7 @@ venv/
 __pycache__/
 *.pyc
 .env
+
+# Claude Code (máy cá nhân)
+.claude/settings.local.json
+CLAUDE.local.md
