@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "extraKnownMarketplaces": {
+    "karpathy-skills": {
+      "source": { "source": "github", "repo": "multica-ai/andrej-karpathy-skills" }
+    },
+    "planning-with-files": {
+      "source": { "source": "github", "repo": "OthmanAdi/planning-with-files" }
+    },
+    "claude-code-workflows": {
+      "source": { "source": "github", "repo": "wshobson/agents" }
+    }
+  },
+  "enabledPlugins": {
+    "superpowers@claude-plugins-official": true,
+    "playwright@claude-plugins-official": true,
+    "github@claude-plugins-official": true,
+    "qdrant-skills@claude-plugins-official": true,
+    "redis-development@claude-plugins-official": true,
+    "andrej-karpathy-skills@karpathy-skills": true,
+    "planning-with-files@planning-with-files": true,
+    "python-development@claude-code-workflows": true,
+    "llm-application-dev@claude-code-workflows": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest:*)",
+      "Bash(python -m unittest:*)",
+      "Bash(pytest:*)",
+      "Bash(git status)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(./models/**/*.pkl)",
+      "Edit(./models/**/*.joblib)"
+    ]
+  }
+}
