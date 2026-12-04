@@ -1,0 +1,28 @@
+# Dependency cho container backend (uvicorn modules.server.app:app) khi deploy.
+# torch bản CPU được cài riêng trong modules/server/Dockerfile trước file này.
+# Không gồm gói chỉ dùng cho fine-tune/UI (unsloth, bitsandbytes, timm, streamlit…).
+fastapi
+pydantic
+uvicorn[standard]
+transformers==4.56.2
+sentence-transformers
+huggingface-hub
+qdrant-client
+redis
+python-dotenv
+langchain
+langchain-core
+langchain-openai
+langgraph
+langdetect
+unidecode
+requests
+beautifulsoup4
+numpy
+pandas
+pytz
+holidays
+joblib
+statsmodels
+scikit-learn>=1.5,<2
+xgboost>=2.1,<3
