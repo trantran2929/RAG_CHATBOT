@@ -1,8 +1,10 @@
 # Lộ trình nâng cấp mô hình thành tín hiệu giao dịch
 
-> **Trạng thái:** Pha 1 đã hoàn tất quy trình kỹ thuật nhưng không vượt validation;
-> Pha 2 đã triển khai dataset và kiểm thử, còn chờ xác minh thủ công các phiên nghi ngờ
-> corporate action; Pha 3–5 chưa triển khai.
+> **Trạng thái (2026-12-04): DỪNG hướng tín hiệu giao dịch.** Pha 1, 3, 4 và cổng train CV
+> trên dataset v2 (28 mã VN30, khoảng 6 năm train) đều không vượt baseline tần suất nhãn
+> theo mã, với cả target 1 phiên lẫn 5 phiên (xem Bước 8 của Pha 4). Validation v2 và final
+> test chưa từng được mở. ML trong chatbot chỉ dùng để tham khảo (SARIMAX kèm khoảng bất định
+> và baseline), không phát tín hiệu mua/bán.
 >
 > Mục tiêu không phải tối đa hóa accuracy trên dữ liệu quá khứ, mà xây dựng tín
 > hiệu có khả năng hoạt động trên dữ liệu ngoài mẫu và còn hiệu quả sau phí giao
@@ -1476,6 +1478,25 @@ python -m modules.ML.run_train_cv_gate xgboost --dataset models/phase2_v2_h5/pha
 python -m modules.ML.run_train_cv_gate logistic --dataset models/phase2_v2_h5/phase2_dataset.csv \
     --output-dir models/phase2_v2_h5_gate
 ```
+
+#### Bước 8 — Kết quả thử target 5 phiên và kết luận (2026-12-04)
+
+Dataset `models/phase2_v2_h5`: 28 mã, 49.551 dòng (train 35.788 dòng), có embargo theo
+`label_end_date`. SHA256 `eedb42bee30ea9e79f9a5528f99a3be511a53fb736197ebe92b08c34e6b75308`.
+
+| Model | Skill từng fold so với baseline theo mã | Trung bình | Kết quả |
+|---|---|---:|---|
+| XGBoost (all) | -16,68% / -7,37% / -0,68% / -0,62% | -6,34% | REJECTED |
+| Logistic (all) | -134,11% / -12,91% / -14,38% / -12,41% | -43,45% | REJECTED |
+
+Target 5 phiên kém hơn target 1 phiên. Nhãn 5 phiên lệch nhiều hơn về UP/DOWN, nên baseline tần
+suất theo mã đã có log loss thấp (≈0,98) và model không thêm được thông tin.
+
+**Kết luận theo quy tắc đã khóa trước:** dừng hướng tín hiệu giao dịch. Không thử thêm target,
+feature hay hyperparameter trên cùng dữ liệu. Validation v2 và final test giữ nguyên trạng thái
+chưa đọc. Nếu sau này nghiên cứu lại thì cần nguồn thông tin mới (tin tức point-in-time, dòng tiền
+khối ngoại, dữ liệu cơ bản) và đặc tả mới ghi trước khi chạy, rồi đánh giá trên dữ liệu phát sinh
+sau ngày 2026-12-04.
 
 ### Pha 5 — Paper trading
 
