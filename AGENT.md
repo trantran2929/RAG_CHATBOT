@@ -1,7 +1,7 @@
 # Kiến trúc Agent
 
-Chatbot đã chuyển từ **pipeline cố định** (processor → router theo luật → RAG/API → LLM)
-sang **agent tool-calling**: LLM tự quyết định cần gọi công cụ nào, gọi mấy lần,
+Chatbot dùng **agent tool-calling** (pipeline cố định processor → router → prompt builder
+cũ đã bị bỏ): LLM tự quyết định cần gọi công cụ nào, gọi mấy lần,
 rồi tổng hợp câu trả lời.
 
 ```
@@ -17,7 +17,7 @@ Vượt AGENT_MAX_STEPS → finalize (LLM trả lời không dùng tool) → END
 | `modules/agent/agent.py` | `ChatAgent`: vòng lặp ReAct bằng LangGraph, giới hạn số bước, tự nhận tool call dạng JSON trong text (cho model nhỏ) |
 | `modules/agent/tools.py` | 10 tool bọc lại code sẵn có (RAG Qdrant, vnstock, mô hình dự báo ML, thời tiết, thời gian) |
 | `modules/agent/prompts.py` | System prompt tiếng Việt, kèm ngày giờ hiện tại |
-| `modules/agent/runner.py` | Điểm vào cho UI; chọn agent/pipeline, tự fallback về pipeline cũ khi agent lỗi |
+| `modules/agent/runner.py` | Điểm vào cho UI/API; agent lỗi (LLM tắt, vượt context) thì trả thông báo lỗi thân thiện |
 | `modules/agent/config.py` | Đọc cấu hình từ biến môi trường |
 
 ### Danh sách tool
@@ -42,7 +42,6 @@ UI hiển thị các tool đã gọi trong mục "🛠️ Agent đã dùng N cô
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `CHATBOT_MODE` | `agent` | `pipeline` để quay lại luồng cũ |
 | `AGENT_LLM_BASE_URL` | `LLM_BASE_URL` | Endpoint OpenAI-compatible |
 | `AGENT_LLM_MODEL` | `LLM_MODEL_NAME` (mặc định `Qwen/Qwen2.5-7B-Instruct-AWQ`) | Tên model |
 | `AGENT_LLM_API_KEY` | `LLM_API_KEY` | API key |
@@ -52,7 +51,6 @@ UI hiển thị các tool đã gọi trong mục "🛠️ Agent đã dùng N cô
 | `AGENT_MAX_HISTORY_CHARS` | `1500` | Cắt mỗi tin nhắn cũ tối đa bấy nhiêu ký tự |
 | `AGENT_MAX_TOKENS` | `1536` | Số token tối đa cho mỗi câu trả lời |
 | `AGENT_TEMPERATURE` | `0.2` | |
-| `AGENT_FALLBACK_TO_PIPELINE` | `1` | Agent lỗi thì dùng pipeline cũ |
 
 ## Chạy vLLM (cấu hình đang dùng)
 

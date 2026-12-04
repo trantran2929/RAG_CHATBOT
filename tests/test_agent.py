@@ -200,30 +200,22 @@ class ToolTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
-    def test_falls_back_to_pipeline_on_agent_error(self):
+    def test_agent_error_returns_friendly_message(self):
         class Boom:
-            config = AgentConfig(fallback_to_pipeline=True)
-
             def run(self, *a, **k):
                 raise ConnectionError("LLM down")
 
-        fake = runner.AgentResult(answer="pipeline answer", mode="pipeline")
-        with patch.dict(os.environ, {"CHATBOT_MODE": "agent"}), \
-                patch.object(runner, "get_agent", return_value=Boom()), \
-                patch.object(runner, "run_pipeline", return_value=fake):
+        with patch.object(runner, "get_agent", return_value=Boom()):
             result = runner.answer("hỏi", "s1", [])
-        self.assertEqual(result.answer, "pipeline answer")
-        self.assertEqual(result.mode, "pipeline_fallback")
+        self.assertEqual(result.mode, "error")
+        self.assertEqual(result.answer, runner.AGENT_ERROR_MESSAGE)
 
-    def test_pipeline_mode_skips_agent(self):
-        fake = runner.AgentResult(answer="p", mode="pipeline")
-        with patch.dict(os.environ, {"CHATBOT_MODE": "pipeline"}), \
-                patch.object(runner, "get_agent") as get_agent, \
-                patch.object(runner, "run_pipeline", return_value=fake):
-            result = runner.answer("hỏi", "s1", [])
-        get_agent.assert_not_called()
-        self.assertEqual(result.mode, "pipeline")
-
+    def test_passes_history_to_agent(self):
+        agent, llm = AgentLoopTests().make_agent([AIMessage(content="ok")])
+        with patch.object(runner, "get_agent", return_value=agent):
+            result = runner.answer("mới", "s1", [{"role": "user", "content": "cũ"}])
+        self.assertEqual(result.answer, "ok")
+        self.assertIn("cũ", [m.content for m in llm.calls[0]])
 
 if __name__ == "__main__":
     unittest.main()

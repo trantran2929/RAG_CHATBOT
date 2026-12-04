@@ -7,10 +7,10 @@ Hướng dẫn cho Claude Code khi làm việc trong repo này. Trả lời ngư
 Trợ lý tài chính cho thị trường chứng khoán Việt Nam: chatbot RAG (LangGraph) +
 pipeline ML dự báo/tín hiệu giao dịch.
 
-- `modules/core/graph.py`, `state.py`: đồ thị LangGraph và `GlobalState`.
-  Luồng hiện tại: `load_cache → processor → router → (api | embedder → vector_db →
-  retriever → reranker → prompt_builder) → response_node → save_cache`.
-- `modules/nodes/`: các node của đồ thị (processor, router, embedder, reranker…).
+- `modules/agent/`: chatbot agent tool-calling (LangGraph ReAct) — luồng duy nhất,
+  xem `AGENT.md`. Tool `search_news` dùng các bước RAG trong `modules/nodes/`
+  (embedder → vector_db → retriever RRF → reranker) với `GlobalState` (`modules/core/state.py`).
+- `modules/nodes/processor.py`: chuẩn hóa câu hỏi (dùng cho truy vấn tìm tin).
 - `modules/api/`: công cụ gọi dữ liệu ngoài (giá cổ phiếu qua vnstock, tin tức,
   dự báo, thời gian, thời tiết).
 - `modules/ingestion/`: crawl CafeF, tiền xử lý, nạp vào Qdrant (chạy trong Docker).

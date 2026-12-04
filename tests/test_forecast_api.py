@@ -9,8 +9,6 @@ from modules.api.forecast_api import (
     get_full_forecast_answer,
     get_intraday_step_forecast_answer,
 )
-from modules.core.state import GlobalState
-from modules.nodes.router import route_intent
 
 
 def am_pack():
@@ -107,22 +105,6 @@ class ForecastApiTests(unittest.TestCase):
             text = get_full_forecast_answer("FPT")
         next_mock.assert_not_called()
         self.assertIn("67,100.00 VNĐ", text)
-
-    def test_router_connects_forecast_intent_to_api(self):
-        state = GlobalState(
-            user_query="dự báo phiên tới của FPT",
-            corrected_query="dự báo phiên tới của FPT",
-            intent="forecast",
-            tickers=["FPT"],
-        )
-        with patch(
-            "modules.nodes.router.get_next_session_forecast_answer",
-            return_value="FORECAST_OK",
-        ):
-            result = route_intent(state)
-        self.assertEqual(result.route_to, "api")
-        self.assertEqual(result.api_type, "forecast_next_session")
-        self.assertEqual(result.api_response, "FORECAST_OK")
 
 
 if __name__ == "__main__":

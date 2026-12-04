@@ -40,45 +40,23 @@ This project is an **AI Financial Assistant** designed to:
 ## 🧠 Kiến trúc hệ thống
 ```mermaid
 flowchart TD
-    A[User Query] --> B[Processor]
+    A[User Query] --> B[Agent - Qwen2.5 7B qua vLLM]
+    B -->|tool_calls| T
+    T --> B
+    B -->|câu trả lời| R[Response]
 
-    subgraph P[Processor internals]
-        B1[Normalize and correct query]
-        B2[Rule-based intent detection]
-        B3{Confidence sufficient?}
-        B4[LLM semantic fallback]
-        B5[Finalize processed result]
-
-        B1 --> B2
-        B2 --> B3
-        B3 -->|Yes| B5
-        B3 -->|No| B4
-        B4 --> B5
+    subgraph T[Tools]
+        T1[search_news: Embedder → Qdrant dense+sparse → RRF → Reranker]
+        T2[get_today_news: CafeF]
+        T3[giá / lịch sử / thị trường: vnstock]
+        T4[forecast_stock: mô hình ML]
+        T5[thời tiết, thời gian]
     end
-
-    B --> B1
-    B5 --> C[Router]
-
-    C -->|API| D[External APIs]
-    C -->|RAG| E[Embedder]
-
-    E --> F[Vector DB]
-    F --> G[Retriever]
-    G --> H[Reranker]
-    H --> I[Prompt Builder]
-    I --> J[LLM - Qwen2.5 7B]
-
-    D --> K[Response]
-    J --> K
-    K --> L[Cache]
 ```
 
-`Processor` hoàn tất việc hiểu câu hỏi trước khi chuyển sang `Router`: chuẩn hóa
-văn bản, sửa lỗi miền tài chính, nhận diện intent/ticker/thời gian bằng rule và
-chỉ dùng LLM semantic fallback nội bộ khi độ tin cậy thấp. Semantic fallback
-không phải là một node độc lập trong pipeline. `Router` chỉ dựa trên kết quả đã
-xử lý để chọn nhánh API hoặc RAG.
-      
+LLM tự quyết định gọi công cụ nào, gọi mấy lần, rồi tổng hợp câu trả lời. Pipeline
+cố định cũ (processor → router theo luật → prompt builder) đã được bỏ. Chi tiết: [AGENT.md](AGENT.md).
+
 ## 🔥 Key Features
 
 ### 🧠 1. Semantic Understanding & Intent Detection
@@ -196,10 +174,9 @@ Uses multiple data sources:
 ### ⚙️ Backend
 
 - Python  
-- LangGraph (Pipeline orchestration)
+- LangGraph (vòng lặp agent tool-calling)
 
 ## Kiến trúc Agent
 
-Chatbot mặc định chạy ở chế độ **agent**: LLM tự gọi các công cụ (tìm tin, giá cổ phiếu,
-dự báo ML, thời tiết, thời gian) thay cho router theo luật. Đặt `CHATBOT_MODE=pipeline`
-để quay lại luồng cũ. Chi tiết, cấu hình và cách bật tool-calling trên vLLM: xem [AGENT.md](AGENT.md).
+Chatbot chạy bằng **agent**: LLM tự gọi các công cụ (tìm tin, giá cổ phiếu,
+dự báo ML, thời tiết, thời gian). Chi tiết, cấu hình và cách bật tool-calling trên vLLM: xem [AGENT.md](AGENT.md).

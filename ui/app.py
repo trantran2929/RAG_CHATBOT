@@ -8,7 +8,6 @@ import time
 # Thêm folder gốc vào path (để import modules.*)
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 
-from modules.agent.config import chatbot_mode
 from modules.agent.runner import answer as answer_query
 from modules.utils.redis_client import create_redis_client
 
@@ -58,7 +57,6 @@ if "session_id" not in st.session_state:
 with st.sidebar:
     st.subheader("⚙️ Tùy chọn")
     st.write(f"**Session ID:** `{st.session_state.session_id}`")
-    st.write(f"**Chế độ:** `{chatbot_mode()}`")
 
     if st.button("🗑️ Xóa lịch sử phiên hiện tại"):
         try:
