@@ -171,6 +171,63 @@ def price_board(symbols: Iterable[str]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _first_number(obj: dict, keys: Iterable[str]) -> Optional[float]:
+    for key in keys:
+        value = obj.get(key) if isinstance(obj, dict) else None
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue
+        if number == number and number > 0:  # bỏ NaN và 0 (chưa khớp)
+            return number
+    return None
+
+
+def live_board(symbols: Iterable[str]) -> pd.DataFrame:
+    """Bảng giá trong phiên từ endpoint bảng giá của Vietcap (`price/symbols/getList`).
+
+    Cùng cột với `price_board` (giá VNĐ) và thêm `source="live"`. Tên trường trong
+    JSON chưa có tài liệu nên đọc nhiều tên khả dĩ; nếu endpoint lỗi hoặc không đọc
+    được mã nào thì quay về `price_board` (nến ngày, `source="daily"`).
+    """
+    symbols = [str(s).strip().upper() for s in symbols if str(s).strip()]
+    rows = []
+    try:
+        data = _request("POST", "price/symbols/getList", json_body={"symbols": symbols}, retries=1)
+    except VCIError:
+        data = None
+    for item in data if isinstance(data, list) else []:
+        if not isinstance(item, dict):
+            continue
+        listing = item.get("listingInfo") or {}
+        match = item.get("matchPrice") or {}
+        symbol = str(listing.get("symbol") or item.get("symbol") or "").upper()
+        ref = _first_number(listing, ("refPrice", "referencePrice", "reference")) \
+            or _first_number(match, ("refPrice", "referencePrice"))
+        price = _first_number(match, ("matchPrice", "price", "lastPrice")) or ref
+        if not symbol or price is None:
+            continue
+        volume = _first_number(match, ("accumulatedVolume", "totalVolume", "accumulatedVol")) or 0.0
+        rows.append({
+            "symbol": symbol,
+            "close_price": price,
+            "reference_price": ref if ref is not None else float("nan"),
+            "open_price": _first_number(match, ("openPrice", "open")) or float("nan"),
+            "high_price": _first_number(match, ("highest", "highPrice", "high")) or float("nan"),
+            "low_price": _first_number(match, ("lowest", "lowPrice", "low")) or float("nan"),
+            "total_trades": volume,
+            "percent_change": (price / ref - 1.0) * 100.0 if ref else float("nan"),
+            "trading_date": pd.Timestamp(datetime.now(VN_TZ).replace(tzinfo=None)),
+            "source": "live",
+        })
+    if rows:
+        return pd.DataFrame(rows)
+    board = price_board(symbols)
+    if not board.empty:
+        board = board.assign(source="daily")
+    return board
+
+
 def all_symbols() -> pd.DataFrame:
     """Danh sách mã niêm yết: cột symbol, organ_name, exchange, type."""
     data = _request("GET", "price/symbols/getAll")
@@ -197,5 +254,5 @@ def symbols_by_group(group: str) -> List[str]:
 
 
 __all__ = [
-    "VCIError", "history", "intraday", "price_board", "all_symbols", "symbols_by_group",
+    "VCIError", "history", "intraday", "price_board", "live_board", "all_symbols", "symbols_by_group",
 ]

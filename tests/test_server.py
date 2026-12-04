@@ -140,7 +140,7 @@ class ServerTests(unittest.TestCase):
         }])
         server._VN30_CACHE.update(at=0.0, data=None)
         with patch.object(vci_client, "symbols_by_group", return_value=["FPT"]) as group, \
-                patch.object(vci_client, "price_board", return_value=board):
+                patch.object(vci_client, "live_board", return_value=board):
             first = self.client.get("/market/vn30").json()
             second = self.client.get("/market/vn30").json()
         item = first["items"][0]
@@ -156,7 +156,7 @@ class ServerTests(unittest.TestCase):
 
         server._VN30_CACHE.update(at=0.0, data=None)
         with patch.object(vci_client, "symbols_by_group", return_value=["FPT"]), \
-                patch.object(vci_client, "price_board", return_value=pd.DataFrame()):
+                patch.object(vci_client, "live_board", return_value=pd.DataFrame()):
             r = self.client.get("/market/vn30")
         self.assertEqual(r.status_code, 502)
         self.assertIn("không trả về giá", r.json()["detail"])

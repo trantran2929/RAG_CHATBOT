@@ -23,7 +23,12 @@ function Sparkline({ rows }: { rows: HistoryRow[] }) {
   );
 }
 
-export default function TickerPanel({ tile, onClose }: { tile: Tile; onClose: () => void }) {
+export default function TickerPanel({ tile, watched, onToggleWatch, onClose }: {
+  tile: Tile;
+  watched: boolean;
+  onToggleWatch: () => void;
+  onClose: () => void;
+}) {
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [summary, setSummary] = useState<string | null>(null);
   const [sources, setSources] = useState<{ title?: string; url?: string }[]>([]);
@@ -46,6 +51,10 @@ export default function TickerPanel({ tile, onClose }: { tile: Tile; onClose: ()
     <aside className="panel">
       <header>
         <h2>{tile.symbol}</h2>
+        <button className="watch" onClick={onToggleWatch} aria-pressed={watched}
+          title="Nhận cảnh báo tin mới của mã này">
+          {watched ? "★ Đang theo dõi" : "☆ Theo dõi"}
+        </button>
         <button onClick={onClose} aria-label="Đóng">×</button>
       </header>
       <p className="stats">

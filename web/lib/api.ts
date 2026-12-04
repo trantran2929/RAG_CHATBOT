@@ -16,8 +16,22 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 export type HistoryRow = { date: string; close: number; pct_change: number };
 
-export const fetchVn30 = () =>
-  call<{ group: string; items: Vn30Item[] }>("/market/vn30");
+export type Vn30Snapshot = {
+  group: string;
+  items: Vn30Item[];
+  source?: "live" | "daily";
+  updated_at?: string;
+  trading?: boolean;
+};
+
+export const fetchVn30 = () => call<Vn30Snapshot>("/market/vn30");
+
+/** URL luồng SSE; EventSource không gửi được header nên API key đi qua query. */
+export function liveStreamUrl(since = 0): string {
+  const params = new URLSearchParams({ since: String(since) });
+  if (KEY) params.set("api_key", KEY);
+  return `${BASE}/live/stream?${params}`;
+}
 
 export const fetchHistory = (symbol: string, days = 30) =>
   call<{ symbol: string; history: HistoryRow[] }>(`/stocks/${symbol}/history?days=${days}`);
