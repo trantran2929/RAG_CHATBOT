@@ -270,6 +270,19 @@ def market_vn30() -> Dict[str, Any]:
     return data
 
 
+@app.get("/stocks/{symbol}/explain-move", dependencies=protected)
+def explain_move(symbol: str) -> Dict[str, Any]:
+    """2–3 câu về các yếu tố có thể liên quan tới biến động của mã trong phiên
+    (thị trường chung, cùng ngành, tin CafeF). Không phải khuyến nghị."""
+    from modules.server import explain
+
+    sym = normalize_symbol(symbol)
+    items = market_vn30()["items"]
+    if not any(i.get("symbol") == sym for i in items):
+        raise HTTPException(status_code=404, detail=f"{sym} không thuộc rổ VN30")
+    return to_jsonable(explain.explain_move(sym, items))
+
+
 @app.get("/news/alerts", dependencies=protected)
 def news_alerts(since: int = Query(0, ge=0)) -> Dict[str, Any]:
     """Cảnh báo tin mới về các mã (mức tác động của nội dung tin, không phải khuyến nghị)."""
@@ -289,16 +302,19 @@ def _sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(to_jsonable(data), ensure_ascii=False)}\n\n"
 
 
-async def live_events(is_disconnected, last_alert: int = 0, max_ticks: Optional[int] = None):
-    """Sinh sự kiện SSE: `vn30` (bảng giá), `alert` (tin mới), `status`, và heartbeat.
+async def live_events(is_disconnected, last_alert: int = 0, max_ticks: Optional[int] = None,
+                      last_move: int = 0):
+    """Sinh sự kiện SSE: `vn30` (bảng giá), `alert` (tin mới), `move` (giải thích mã biến
+    động mạnh), `status`, và heartbeat.
 
     Giá cập nhật mỗi LIVE_PRICE_SEC giây trong giờ giao dịch, LIVE_PRICE_IDLE_SEC ngoài giờ.
     """
     import asyncio
     import time
 
-    from modules.server import live
+    from modules.server import explain, live
 
+    loop = asyncio.get_running_loop()
     next_price = 0.0
     last_sent = None
     last_beat = time.monotonic()
@@ -316,6 +332,8 @@ async def live_events(is_disconnected, last_alert: int = 0, max_ticks: Optional[
                     last_sent = comparable
                     yield _sse("vn30", snap)
                     last_beat = now
+                    # Gọi LLM giải thích chạy nền để không chặn luồng giá/tin.
+                    loop.run_in_executor(None, explain.WATCHER.check, snap["items"])
             except Exception as exc:  # noqa: BLE001
                 yield _sse("status", {"ok": False, "detail": f"Không lấy được giá VN30: {exc}"})
                 next_price = now + LIVE_PRICE_SEC
@@ -324,6 +342,11 @@ async def live_events(is_disconnected, last_alert: int = 0, max_ticks: Optional[
         for alert in live.FEED.since(last_alert):
             last_alert = alert["id"]
             yield _sse("alert", alert)
+            last_beat = now
+
+        for move in explain.WATCHER.since(last_move):
+            last_move = move["id"]
+            yield _sse("move", move)
             last_beat = now
 
         if now - last_beat >= LIVE_HEARTBEAT_SEC:

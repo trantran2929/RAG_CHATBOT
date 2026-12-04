@@ -22,11 +22,21 @@ export type NewsAlert = {
 export const PULSE_MS = 10 * 60_000;
 export const MAX_ALERTS = 50;
 
-/** Gộp cảnh báo mới vào danh sách, bỏ trùng theo id, mới nhất lên đầu. */
-export function mergeAlerts(current: NewsAlert[], incoming: NewsAlert[], max = MAX_ALERTS): NewsAlert[] {
-  const byId = new Map<number, NewsAlert>();
-  for (const a of [...current, ...incoming]) byId.set(a.id, a);
-  return [...byId.values()].sort((a, b) => b.id - a.id).slice(0, max);
+export type MoveExplanation = {
+  id?: number;
+  symbol: string;
+  text: string;
+  by: "llm" | "template";
+  generated_at: string;
+  context: { percent_change: number | null; sector: string; sector_avg_pct: number | null; vn30_avg_pct: number | null };
+  news: { title: string; url: string; time_ts: number; label: string }[];
+};
+
+/** Gộp phần tử mới (cảnh báo tin, giải thích biến động) theo id, mới nhất lên đầu. */
+export function mergeAlerts<T extends { id?: number }>(current: T[], incoming: T[], max = MAX_ALERTS): T[] {
+  const byId = new Map<number, T>();
+  for (const a of [...current, ...incoming]) byId.set(a.id ?? 0, a);
+  return [...byId.values()].sort((a, b) => (b.id ?? 0) - (a.id ?? 0)).slice(0, max);
 }
 
 /** Danh sách theo dõi rỗng nghĩa là theo dõi tất cả. */
@@ -57,4 +67,9 @@ export function impactColor(direction: Direction): string {
 /** Chỉ báo thông báo hệ thống cho tin vừa thu thập, không báo lại tin cũ khi mới mở trang. */
 export function shouldNotify(alert: NewsAlert, watchlist: string[], nowMs: number, maxAgeMs = 5 * 60_000): boolean {
   return matchesWatchlist(alert, watchlist) && nowMs - alert.collected_at_ts * 1000 <= maxAgeMs;
+}
+
+/** Giải thích mới nhất của một mã trong danh sách đẩy qua luồng trực tiếp. */
+export function latestMoveFor(moves: MoveExplanation[], symbol: string): MoveExplanation | null {
+  return moves.filter((m) => m.symbol === symbol).sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0] ?? null;
 }

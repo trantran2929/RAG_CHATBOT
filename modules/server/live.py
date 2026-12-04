@@ -136,16 +136,13 @@ def _parse_impact(text: str) -> Optional[Dict[str, str]]:
     }
 
 
-def llm_impact(title: str, summary: str, symbols: List[str]) -> Optional[Dict[str, str]]:
+def llm_chat(prompt: str, max_tokens: int = 160) -> Optional[str]:
     """Gọi LLM OpenAI-compatible (vLLM) cùng cấu hình với agent; None nếu lỗi."""
     import requests
 
     from modules.agent.config import AgentConfig
 
     cfg = AgentConfig()
-    prompt = IMPACT_PROMPT.format(
-        symbols=", ".join(symbols), title=title, summary=(summary or "")[:1200]
-    )
     try:
         resp = requests.post(
             f"{cfg.base_url}/chat/completions",
@@ -154,16 +151,23 @@ def llm_impact(title: str, summary: str, symbols: List[str]) -> Optional[Dict[st
                 "model": cfg.model_name,
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.0,
-                "max_tokens": 160,
+                "max_tokens": max_tokens,
             },
             timeout=ALERT_LLM_TIMEOUT,
         )
         resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"]
+        return resp.json()["choices"][0]["message"]["content"]
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Không chấm được tác động tin bằng LLM: %s", exc)
+        logger.warning("Không gọi được LLM: %s", exc)
         return None
-    return _parse_impact(content)
+
+
+def llm_impact(title: str, summary: str, symbols: List[str]) -> Optional[Dict[str, str]]:
+    prompt = IMPACT_PROMPT.format(
+        symbols=", ".join(symbols), title=title, summary=(summary or "")[:1200]
+    )
+    content = llm_chat(prompt)
+    return _parse_impact(content) if content else None
 
 
 def score_impact(article: Dict[str, Any]) -> Dict[str, str]:
@@ -194,6 +198,7 @@ def fetch_new_articles(after_ts: int, limit: int = 256) -> List[Dict[str, Any]]:
         host=os.getenv("QDRANT_HOST", "localhost"),
         port=int(os.getenv("QDRANT_PORT", "6333")),
         timeout=10,
+        check_compatibility=False,
     )
     points, _ = client.scroll(
         collection_name=collection_name(),

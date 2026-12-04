@@ -165,6 +165,10 @@ class LiveEndpointTests(unittest.TestCase):
         patcher = patch.object(live, "FEED", self.feed)
         patcher.start()
         self.addCleanup(patcher.stop)
+        from modules.server import explain
+        watcher = patch.object(explain, "WATCHER", explain.MoveWatcher(explain=lambda s, items: {}))
+        watcher.start()
+        self.addCleanup(watcher.stop)
 
     def snapshot(self):
         return {"group": "VN30", "source": "live", "updated_at": "x",

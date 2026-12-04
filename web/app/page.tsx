@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AlertFeed from "@/components/AlertFeed";
 import TickerPanel from "@/components/TickerPanel";
 import { fetchVn30, liveStreamUrl, type Vn30Snapshot } from "@/lib/api";
-import { activePulses, mergeAlerts, shouldNotify, type NewsAlert } from "@/lib/live";
+import { activePulses, latestMoveFor, mergeAlerts, shouldNotify, type MoveExplanation, type NewsAlert } from "@/lib/live";
 import { layoutTiles, type Vn30Item } from "@/lib/mapLayout";
 
 const Vn30Map = dynamic(() => import("@/components/Vn30Map"), { ssr: false });
@@ -26,6 +26,7 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
   const [liveState, setLiveState] = useState<LiveState>("connecting");
   const [alerts, setAlerts] = useState<NewsAlert[]>([]);
+  const [moves, setMoves] = useState<MoveExplanation[]>([]);
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [onlyWatched, setOnlyWatched] = useState(false);
   const [notifyState, setNotifyState] = useState<NotificationPermission | "unsupported">("unsupported");
@@ -74,6 +75,10 @@ export default function Home() {
         });
       }
     });
+    es.addEventListener("move", (ev) => {
+      const m: MoveExplanation = JSON.parse((ev as MessageEvent).data);
+      setMoves((cur) => mergeAlerts(cur, [m], 20));
+    });
     return () => es.close();
   }, [applySnapshot]);
 
@@ -113,6 +118,7 @@ export default function Home() {
       <Vn30Map tiles={tiles} selected={selected} onSelect={setSelected} pulses={pulses} />
       <AlertFeed
         alerts={alerts}
+        moves={moves}
         watchlist={watchlist}
         onlyWatched={onlyWatched}
         setOnlyWatched={setOnlyWatched}
@@ -124,6 +130,7 @@ export default function Home() {
         <TickerPanel
           tile={tile}
           watched={watchlist.includes(tile.symbol)}
+          pushedMove={latestMoveFor(moves, tile.symbol)}
           onToggleWatch={() => toggleWatch(tile.symbol)}
           onClose={() => setSelected(null)}
         />
