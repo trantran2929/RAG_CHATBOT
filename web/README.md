@@ -21,9 +21,14 @@ Frontend hiển thị rổ VN30 dạng khối 3D:
   về các yếu tố có thể liên quan (LLM tắt thì dùng đoạn văn dựng từ số liệu). Giải thích hiện
   trong khung tin và trong panel; panel cũng có nút hỏi cho bất kỳ mã nào. Chưa có dữ liệu khối ngoại.
 
+- **Danh mục của tôi**: nhập mã, số lượng, giá vốn (vd `46,8` nghìn hoặc `46.800` đồng). Danh mục
+  lưu trong trình duyệt; backend chỉ tính lãi/lỗ trong phiên và so với vốn, tỷ trọng, cảnh báo tập
+  trung (một mã > 30%, một ngành > 50%, ít hơn 3 mã) theo giá trực tiếp, và LLM viết tóm tắt phiên
+  khi bấm nút. Không phải khuyến nghị mua/bán hay cơ cấu danh mục.
+
 Dữ liệu lấy từ backend FastAPI (`modules/server/app.py`): `GET /market/vn30`,
 `GET /live/stream` (SSE: sự kiện `vn30`, `alert`, `move`, `status`), `GET /news/alerts`,
-`GET /stocks/{mã}/explain-move`,
+`GET /stocks/{mã}/explain-move`, `POST /portfolio/analyze`,
 `GET /stocks/{mã}/history`, `POST /chat`.
 
 ## Chạy local (Windows/macOS/Linux)
@@ -55,4 +60,5 @@ cũng đọc được. Nó chỉ chặn được gọi ngẫu nhiên, không ph�
 - `lib/api.ts`: gọi backend.
 - `lib/live.ts`: hàm thuần cho cảnh báo (gộp, lọc theo mã theo dõi, ô nhấp nháy), có test.
 - `components/AlertFeed.tsx`: khung tin mới theo mã.
+- `components/PortfolioPanel.tsx`, `lib/portfolio.ts`: danh mục ảo (hàm thuần có test).
 - `public/fonts/label-bold.ttf`: DejaVu Sans Bold (giấy phép DejaVu, dùng tự do), cắt còn ký tự ASCII cho nhãn 3D.

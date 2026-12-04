@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import AlertFeed from "@/components/AlertFeed";
+import PortfolioPanel from "@/components/PortfolioPanel";
 import TickerPanel from "@/components/TickerPanel";
 import { fetchVn30, liveStreamUrl, type Vn30Snapshot } from "@/lib/api";
 import { activePulses, latestMoveFor, mergeAlerts, shouldNotify, type MoveExplanation, type NewsAlert } from "@/lib/live";
@@ -23,6 +24,7 @@ export default function Home() {
   const [meta, setMeta] = useState<Omit<Vn30Snapshot, "items" | "group">>({});
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [showPortfolio, setShowPortfolio] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [liveState, setLiveState] = useState<LiveState>("connecting");
   const [alerts, setAlerts] = useState<NewsAlert[]>([]);
@@ -101,6 +103,9 @@ export default function Home() {
     <main>
       <div className="title">
         <h1>Bản đồ VN30</h1>
+        <button className="open-portfolio" onClick={() => { setSelected(null); setShowPortfolio(true); }}>
+          Danh mục của tôi
+        </button>
         <p>Chiều cao: giá trị giao dịch phiên · Màu: % thay đổi</p>
         <p>
           <span className={`dot ${liveState}`} />{" "}
@@ -115,17 +120,24 @@ export default function Home() {
           <p className="error">Backend trả về danh sách VN30 rỗng.</p>
         )}
       </div>
-      <Vn30Map tiles={tiles} selected={selected} onSelect={setSelected} pulses={pulses} />
+      <Vn30Map tiles={tiles} selected={selected} onSelect={(s) => { setShowPortfolio(false); setSelected(s); }} pulses={pulses} />
       <AlertFeed
         alerts={alerts}
         moves={moves}
         watchlist={watchlist}
         onlyWatched={onlyWatched}
         setOnlyWatched={setOnlyWatched}
-        onSelect={setSelected}
+        onSelect={(s) => { setShowPortfolio(false); setSelected(s); }}
         notifyState={notifyState}
         onEnableNotify={() => Notification.requestPermission().then(setNotifyState)}
       />
+      {showPortfolio && !tile && (
+        <PortfolioPanel
+          refreshKey={meta.updated_at}
+          onSelect={(s) => { setShowPortfolio(false); setSelected(s); }}
+          onClose={() => setShowPortfolio(false)}
+        />
+      )}
       {tile && (
         <TickerPanel
           tile={tile}

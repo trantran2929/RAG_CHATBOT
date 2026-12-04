@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test lib/mapLayout.test.ts lib/live.test.ts"
+    "test": "node --test lib/mapLayout.test.ts lib/live.test.ts lib/portfolio.test.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

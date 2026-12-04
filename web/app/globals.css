@@ -39,3 +39,16 @@ main { position: relative; width: 100vw; height: 100vh; }
 @media (max-width: 640px) { .alerts { width: auto; right: 8px; max-height: 30vh; } }
 .alerts .moves { margin-top: 8px; }
 .panel .link { background: none; border: none; color: #93c5fd; cursor: pointer; padding: 4px 0; font-size: 13px; }
+.open-portfolio { pointer-events: auto; margin-top: 8px; background: #1f2937; color: #e5e7eb; border: 1px solid #374151;
+  border-radius: 8px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+.portfolio .totals { display: grid; gap: 4px; margin: 8px 0; font-size: 13px; }
+.portfolio .totals div { display: flex; justify-content: space-between; }
+.portfolio table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+.portfolio th { text-align: left; color: #9ca3af; font-weight: normal; padding: 2px; }
+.portfolio td { padding: 3px 2px; border-top: 1px solid #1f2937; }
+.portfolio .sym { background: #1f2937; border: none; color: #93c5fd; border-radius: 4px; padding: 1px 6px; cursor: pointer; font-size: 12px; }
+.portfolio .remove { font-size: 16px; padding: 0 4px; }
+.portfolio form.add { display: grid; grid-template-columns: 1fr 1fr 1.4fr auto; gap: 4px; margin-top: 10px; }
+.portfolio form.add input { background: #0b1020; border: 1px solid #374151; color: #e5e7eb; border-radius: 6px; padding: 4px 6px; font-size: 12px; min-width: 0; }
+.portfolio form.add button { font-size: 12px; background: #2563eb; color: white; border-radius: 6px; padding: 4px 8px; }
+.portfolio .warnings { font-size: 13px; color: #fbbf24; padding-left: 18px; margin: 4px 0; }

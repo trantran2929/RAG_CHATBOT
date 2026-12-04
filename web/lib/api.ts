@@ -1,5 +1,6 @@
 import type { MoveExplanation } from "./live.ts";
 import type { Vn30Item } from "./mapLayout.ts";
+import type { Holding, PortfolioAnalysis } from "./portfolio.ts";
 
 const BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8080").replace(/\/$/, "");
 const KEY = process.env.NEXT_PUBLIC_API_KEY;
@@ -48,3 +49,9 @@ export const summarizeNews = (symbol: string) =>
 
 export const explainMove = (symbol: string) =>
   call<MoveExplanation>(`/stocks/${symbol}/explain-move`);
+
+export const analyzePortfolio = (holdings: Holding[], summary = false) =>
+  call<PortfolioAnalysis>("/portfolio/analyze", {
+    method: "POST",
+    body: JSON.stringify({ holdings, summary }),
+  });
