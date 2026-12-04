@@ -6,8 +6,19 @@ Frontend hiển thị rổ VN30 dạng khối 3D:
 - **Màu**: % thay đổi so với phiên trước (xanh tăng, đỏ giảm, vàng đứng giá, đậm dần tới ±4%).
 - **Bấm vào mã**: panel bên phải có giá, biểu đồ 30 phiên và chatbot tóm tắt tin CafeF của mã đó.
 
-Dữ liệu lấy từ backend FastAPI (`modules/server/app.py`):
-`GET /market/vn30`, `GET /stocks/{mã}/history`, `POST /chat`. Bản đồ tự tải lại mỗi 60 giây.
+- **Trực tiếp**: bản đồ nhận cập nhật qua Server-Sent Events (`GET /live/stream`), khối
+  tự cao/thấp và đổi màu theo giá khớp trong phiên (khoảng 15 giây một lần trong giờ giao dịch,
+  5 phút ngoài giờ). Chấm xanh ở góc trái là trạng thái kết nối.
+- **Cảnh báo tin**: khi ingestion nạp bài CafeF mới nhắc tới một mã, backend chấm mức tác động
+  (tích cực/tiêu cực, mạnh/vừa/yếu, kèm một câu lý do) bằng LLM, nếu LLM tắt thì dùng điểm
+  sentiment đã lưu. Tin hiện ở khung "Tin mới theo mã", ô của mã đó phát sáng nhấp nháy 10 phút.
+  Bấm "☆ Theo dõi" trong panel để chỉ nhận thông báo của các mã mình chọn (lưu trong trình duyệt),
+  và "Bật thông báo trên máy" để nhận thông báo hệ thống. Đây là đánh giá nội dung tin,
+  không phải khuyến nghị mua/bán.
+
+Dữ liệu lấy từ backend FastAPI (`modules/server/app.py`): `GET /market/vn30`,
+`GET /live/stream` (SSE: sự kiện `vn30`, `alert`, `status`), `GET /news/alerts`,
+`GET /stocks/{mã}/history`, `POST /chat`.
 
 ## Chạy local (Windows/macOS/Linux)
 
@@ -31,9 +42,11 @@ cũng đọc được. Nó chỉ chặn được gọi ngẫu nhiên, không ph�
 
 ## Cấu trúc
 
-- `app/page.tsx`: tải `/market/vn30`, giữ mã đang chọn.
+- `app/page.tsx`: tải `/market/vn30`, mở luồng `/live/stream`, giữ mã đang chọn và danh sách theo dõi.
 - `components/Vn30Map.tsx`: cảnh react-three-fiber (khối, nhãn, xoay/zoom bằng chuột).
 - `components/TickerPanel.tsx`: panel chi tiết + tóm tắt tin qua `/chat`.
 - `lib/mapLayout.ts`: hàm thuần xếp lưới, chiều cao, màu (có test).
 - `lib/api.ts`: gọi backend.
+- `lib/live.ts`: hàm thuần cho cảnh báo (gộp, lọc theo mã theo dõi, ô nhấp nháy), có test.
+- `components/AlertFeed.tsx`: khung tin mới theo mã.
 - `public/fonts/label-bold.ttf`: DejaVu Sans Bold (giấy phép DejaVu, dùng tự do), cắt còn ký tự ASCII cho nhãn 3D.

@@ -27,7 +27,8 @@ import uuid
 from datetime import date, datetime
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -102,9 +103,14 @@ def save_history(session_id: str, history: List[Dict[str, Any]]) -> None:
         logger.warning("Không lưu được lịch sử session %s vào Redis", session_id)
 
 
-def require_api_key(x_api_key: Optional[str] = Header(default=None)) -> None:
+def require_api_key(
+    x_api_key: Optional[str] = Header(default=None),
+    api_key: Optional[str] = Query(default=None, include_in_schema=False),
+) -> None:
+    # EventSource của trình duyệt không gửi được header, nên SSE truyền key qua query.
     expected = os.getenv("API_KEY")
-    if expected and not (x_api_key and secrets.compare_digest(x_api_key, expected)):
+    provided = x_api_key or api_key
+    if expected and not (provided and secrets.compare_digest(provided, expected)):
         raise HTTPException(status_code=401, detail="Sai hoặc thiếu X-API-Key")
 
 
@@ -249,7 +255,7 @@ def market_vn30() -> Dict[str, Any]:
     """
     import time
 
-    from modules.api import vci_client
+    from modules.server import live
 
     now = time.monotonic()
     cached = _VN30_CACHE["data"]
@@ -257,32 +263,85 @@ def market_vn30() -> Dict[str, Any]:
         return cached
 
     try:
-        symbols = vci_client.symbols_by_group("VN30")
-        board = vci_client.price_board(symbols)
-    except Exception as exc:  # noqa: BLE001
+        data = to_jsonable(live.vn30_snapshot())
+    except Exception as exc:  # noqa: BLE001 - kết quả rỗng/lỗi không cache để lần sau thử lại
         raise HTTPException(status_code=502, detail=f"Không lấy được dữ liệu VN30: {exc}")
-
-    if board.empty:
-        # Không cache kết quả rỗng, để lần gọi sau thử lại Vietcap.
-        raise HTTPException(
-            status_code=502,
-            detail=f"Vietcap không trả về giá cho {len(symbols)} mã VN30",
-        )
-
-    items = []
-    for row in board.to_dict("records"):
-        close = row.get("close_price")
-        volume = row.get("total_trades")
-        value = close * volume if close is not None and volume is not None else None
-        items.append({
-            "symbol": row.get("symbol"),
-            "close": close,
-            "reference": row.get("reference_price"),
-            "percent_change": row.get("percent_change"),
-            "volume": volume,
-            "trading_value": value,
-            "trading_date": row.get("trading_date"),
-        })
-    data = to_jsonable({"group": "VN30", "items": items})
     _VN30_CACHE.update(at=now, data=data)
     return data
+
+
+@app.get("/news/alerts", dependencies=protected)
+def news_alerts(since: int = Query(0, ge=0)) -> Dict[str, Any]:
+    """Cảnh báo tin mới về các mã (mức tác động của nội dung tin, không phải khuyến nghị)."""
+    from modules.server import live
+
+    live.FEED.poll()
+    return {"alerts": to_jsonable(live.FEED.since(since))}
+
+
+LIVE_TICK_SEC = float(os.getenv("LIVE_TICK_SEC", "5"))
+LIVE_PRICE_SEC = float(os.getenv("LIVE_PRICE_SEC", "15"))
+LIVE_PRICE_IDLE_SEC = float(os.getenv("LIVE_PRICE_IDLE_SEC", "300"))
+LIVE_HEARTBEAT_SEC = float(os.getenv("LIVE_HEARTBEAT_SEC", "20"))
+
+
+def _sse(event: str, data: Any) -> str:
+    return f"event: {event}\ndata: {json.dumps(to_jsonable(data), ensure_ascii=False)}\n\n"
+
+
+async def live_events(is_disconnected, last_alert: int = 0, max_ticks: Optional[int] = None):
+    """Sinh sự kiện SSE: `vn30` (bảng giá), `alert` (tin mới), `status`, và heartbeat.
+
+    Giá cập nhật mỗi LIVE_PRICE_SEC giây trong giờ giao dịch, LIVE_PRICE_IDLE_SEC ngoài giờ.
+    """
+    import asyncio
+    import time
+
+    from modules.server import live
+
+    next_price = 0.0
+    last_sent = None
+    last_beat = time.monotonic()
+    ticks = 0
+    while not await is_disconnected():
+        now = time.monotonic()
+        if now >= next_price:
+            trading = live.is_trading_hours()
+            next_price = now + (LIVE_PRICE_SEC if trading else LIVE_PRICE_IDLE_SEC)
+            try:
+                snap = to_jsonable(await asyncio.to_thread(live.vn30_snapshot))
+                snap["trading"] = trading
+                comparable = snap["items"]
+                if comparable != last_sent:
+                    last_sent = comparable
+                    yield _sse("vn30", snap)
+                    last_beat = now
+            except Exception as exc:  # noqa: BLE001
+                yield _sse("status", {"ok": False, "detail": f"Không lấy được giá VN30: {exc}"})
+                next_price = now + LIVE_PRICE_SEC
+
+        await asyncio.to_thread(live.FEED.poll)
+        for alert in live.FEED.since(last_alert):
+            last_alert = alert["id"]
+            yield _sse("alert", alert)
+            last_beat = now
+
+        if now - last_beat >= LIVE_HEARTBEAT_SEC:
+            yield ": ping\n\n"
+            last_beat = now
+
+        ticks += 1
+        if max_ticks is not None and ticks >= max_ticks:
+            return
+        await asyncio.sleep(LIVE_TICK_SEC)
+
+
+@app.get("/live/stream", dependencies=protected)
+async def live_stream(request: Request, since: int = Query(0, ge=0)):
+    """Server-Sent Events cho bản đồ 3D chạy trực tiếp. Trình duyệt dùng EventSource
+    (không gửi được header nên API key đi qua query `api_key`)."""
+    return StreamingResponse(
+        live_events(request.is_disconnected, last_alert=since),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

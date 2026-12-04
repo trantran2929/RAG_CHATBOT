@@ -1,50 +1,133 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import AlertFeed from "@/components/AlertFeed";
 import TickerPanel from "@/components/TickerPanel";
-import { fetchVn30 } from "@/lib/api";
+import { fetchVn30, liveStreamUrl, type Vn30Snapshot } from "@/lib/api";
+import { activePulses, mergeAlerts, shouldNotify, type NewsAlert } from "@/lib/live";
 import { layoutTiles, type Vn30Item } from "@/lib/mapLayout";
 
 const Vn30Map = dynamic(() => import("@/components/Vn30Map"), { ssr: false });
 
-const REFRESH_MS = 60_000;
+const WATCHLIST_KEY = "vn30-watchlist";
+type LiveState = "connecting" | "live" | "retrying";
+
+function notifySupport(): NotificationPermission | "unsupported" {
+  return typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported";
+}
 
 export default function Home() {
   const [items, setItems] = useState<Vn30Item[]>([]);
+  const [meta, setMeta] = useState<Omit<Vn30Snapshot, "items" | "group">>({});
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [liveState, setLiveState] = useState<LiveState>("connecting");
+  const [alerts, setAlerts] = useState<NewsAlert[]>([]);
+  const [watchlist, setWatchlist] = useState<string[]>([]);
+  const [onlyWatched, setOnlyWatched] = useState(false);
+  const [notifyState, setNotifyState] = useState<NotificationPermission | "unsupported">("unsupported");
+  const [now, setNow] = useState(() => Date.now());
+  const watchRef = useRef<string[]>([]);
+  watchRef.current = watchlist;
 
   useEffect(() => {
-    const load = () =>
-      fetchVn30()
-        .then((r) => { setItems(r.items ?? []); setError(null); })
-        .catch((e: Error) => setError(e.message))
-        .finally(() => setLoaded(true));
-    load();
-    const id = setInterval(load, REFRESH_MS);
+    try { setWatchlist(JSON.parse(localStorage.getItem(WATCHLIST_KEY) ?? "[]")); } catch { /* bỏ qua */ }
+    setNotifyState(notifySupport());
+    const id = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(id);
   }, []);
 
+  const applySnapshot = useCallback((r: Vn30Snapshot) => {
+    setItems(r.items ?? []);
+    setMeta({ source: r.source, updated_at: r.updated_at, trading: r.trading });
+    setError(null);
+  }, []);
+
+  // Tải lần đầu qua REST cho nhanh, sau đó nhận cập nhật qua SSE.
+  useEffect(() => {
+    fetchVn30().then(applySnapshot).catch((e: Error) => setError(e.message)).finally(() => setLoaded(true));
+
+    let lastAlert = 0;
+    const es = new EventSource(liveStreamUrl());
+    es.onopen = () => setLiveState("live");
+    es.onerror = () => setLiveState("retrying"); // EventSource tự kết nối lại
+    es.addEventListener("vn30", (ev) => {
+      applySnapshot(JSON.parse((ev as MessageEvent).data));
+      setLoaded(true);
+    });
+    es.addEventListener("status", (ev) => {
+      const s = JSON.parse((ev as MessageEvent).data);
+      if (!s.ok) setError(s.detail);
+    });
+    es.addEventListener("alert", (ev) => {
+      const a: NewsAlert = JSON.parse((ev as MessageEvent).data);
+      if (a.id <= lastAlert) return;
+      lastAlert = a.id;
+      setAlerts((cur) => mergeAlerts(cur, [a]));
+      setNow(Date.now());
+      if (notifySupport() === "granted" && shouldNotify(a, watchRef.current, Date.now())) {
+        new Notification(`${a.symbols.join(", ")}: tin ${a.impact.direction} (${a.impact.strength})`, {
+          body: a.title, tag: `alert-${a.id}`,
+        });
+      }
+    });
+    return () => es.close();
+  }, [applySnapshot]);
+
+  const toggleWatch = (symbol: string) => {
+    setWatchlist((cur) => {
+      const next = cur.includes(symbol) ? cur.filter((s) => s !== symbol) : [...cur, symbol];
+      localStorage.setItem(WATCHLIST_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+
   const tiles = useMemo(() => layoutTiles(items), [items]);
+  const pulses = useMemo(() => activePulses(alerts, now), [alerts, now]);
   const tile = tiles.find((t) => t.symbol === selected) ?? null;
-  const date = items.find((i) => i.trading_date)?.trading_date?.slice(0, 10);
+  const updated = meta.updated_at
+    ? new Date(meta.updated_at).toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
+    : null;
 
   return (
     <main>
       <div className="title">
         <h1>Bản đồ VN30</h1>
-        <p>Chiều cao: giá trị giao dịch phiên · Màu: % thay đổi {date ? `· ${date}` : ""}</p>
+        <p>Chiều cao: giá trị giao dịch phiên · Màu: % thay đổi</p>
+        <p>
+          <span className={`dot ${liveState}`} />{" "}
+          {liveState === "live" ? (meta.trading ? "Trực tiếp" : "Đã kết nối (ngoài giờ giao dịch)")
+            : liveState === "retrying" ? "Mất kết nối, đang thử lại…" : "Đang kết nối…"}
+          {updated ? ` · cập nhật ${updated}` : ""}
+          {meta.source === "daily" ? " · giá theo nến ngày" : ""}
+        </p>
         {error && <p className="error">Không tải được dữ liệu: {error}</p>}
         {!loaded && <p>Đang tải dữ liệu VN30 từ backend…</p>}
         {!error && loaded && items.length === 0 && (
           <p className="error">Backend trả về danh sách VN30 rỗng.</p>
         )}
       </div>
-      <Vn30Map tiles={tiles} selected={selected} onSelect={setSelected} />
-      {tile && <TickerPanel tile={tile} onClose={() => setSelected(null)} />}
+      <Vn30Map tiles={tiles} selected={selected} onSelect={setSelected} pulses={pulses} />
+      <AlertFeed
+        alerts={alerts}
+        watchlist={watchlist}
+        onlyWatched={onlyWatched}
+        setOnlyWatched={setOnlyWatched}
+        onSelect={setSelected}
+        notifyState={notifyState}
+        onEnableNotify={() => Notification.requestPermission().then(setNotifyState)}
+      />
+      {tile && (
+        <TickerPanel
+          tile={tile}
+          watched={watchlist.includes(tile.symbol)}
+          onToggleWatch={() => toggleWatch(tile.symbol)}
+          onClose={() => setSelected(null)}
+        />
+      )}
       <p className="disclaimer">Thông tin tham khảo, không phải khuyến nghị đầu tư.</p>
     </main>
   );
