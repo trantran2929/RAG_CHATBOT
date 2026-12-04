@@ -233,7 +233,7 @@ python main.py
 
 Bảo mật: đặt `API_KEY` để bắt buộc header `X-API-Key`; thêm domain frontend vào `CORS_ORIGINS`.
 Khi deploy frontend lên Vercel, backend cùng Qdrant, Redis và model embedding vẫn chạy trên
-máy riêng và cần URL HTTPS công khai. Hướng dẫn deploy miễn phí (Vercel + Gemini API free +
+máy riêng và cần URL HTTPS công khai. Hướng dẫn deploy (Vercel + OpenAI API +
 máy Windows qua Tailscale Funnel hoặc Oracle Cloud Always Free): [deploy/README.md](deploy/README.md).
 
 ---

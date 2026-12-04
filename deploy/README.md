@@ -1,7 +1,7 @@
-# Deploy miễn phí
+# Deploy
 
-Mục tiêu: có một link công khai (HTTPS) để người khác mở được bản đồ VN30 và chatbot,
-không tốn tiền.
+Mục tiêu: có một link công khai (HTTPS) để người khác mở được bản đồ VN30 và chatbot.
+Hạ tầng miễn phí; chỉ LLM OpenAI tính tiền theo lượt dùng (vài USD là dùng được lâu).
 
 ```mermaid
 flowchart LR
@@ -12,14 +12,14 @@ flowchart LR
         S --> Q[(Qdrant)]
         I["ingestion"] --> Q
     end
-    S -- "LLM" --> G["Gemini API (gói free)"]
+    S -- "LLM" --> G["OpenAI API<br/>gpt-4o-mini"]
     S -- "giá" --> VC["API Vietcap"]
 ```
 
 | Phần | Chạy ở đâu | Chi phí |
 |---|---|---|
 | Frontend `web/` | Vercel, gói Hobby | 0đ (chỉ dùng cá nhân, phi thương mại) |
-| LLM | Gemini API, gói free | 0đ, khoảng 10 lượt/phút; Google có thể dùng nội dung gói free để cải thiện sản phẩm |
+| LLM | OpenAI API, `gpt-4o-mini` | Trả trước, không có gói free. Khoảng $0.003 một câu hỏi, nạp $5 dùng được khoảng 1.500 câu. Thay bằng Gemini free nếu muốn 0đ (xem Bước 1) |
 | Backend + Redis + Qdrant + ingestion | **Cách A**: máy Windows của bạn, mở ra Internet bằng Tailscale Funnel | 0đ, chỉ chạy khi máy bật |
 | | **Cách B**: Oracle Cloud Always Free (ARM 2 nhân, 12GB RAM) + Caddy | 0đ, chạy 24/7; cần thẻ Visa/Master để xác minh |
 
@@ -31,17 +31,19 @@ trên Vercel rồi Redeploy.
 
 ---
 
-## Bước 1. Lấy key Gemini (miễn phí)
+## Bước 1. Lấy key OpenAI
 
-1. Vào https://aistudio.google.com/apikey, đăng nhập Google, bấm **Create API key**.
-2. Xem model Flash miễn phí đang có và hạn mức tại https://aistudio.google.com/rate-limit.
-   File mẫu dùng `gemini-3.8-flash`; nếu tên khác thì sửa `LLM_MODEL_NAME`.
+1. Vào https://platform.openai.com, đăng nhập, mở **Settings → Billing** và nạp credit
+   (thẻ Visa/Master). Gói ChatGPT Plus **không** bao gồm API, phải nạp riêng.
+   Nên đặt **Usage limits** (giới hạn chi tiêu theo tháng) cho yên tâm.
+2. Vào https://platform.openai.com/api-keys, bấm **Create new secret key** và chép key
+   (chỉ hiện một lần).
 3. Thử key ngay trong PowerShell (thay `<KEY>`):
 
    ```powershell
    $h = @{ Authorization = "Bearer <KEY>"; "Content-Type" = "application/json" }
-   $b = '{"model":"gemini-3.8-flash","messages":[{"role":"user","content":"Xin chào"}]}'
-   Invoke-RestMethod https://generativelanguage.googleapis.com/v1beta/openai/chat/completions -Method Post -Headers $h -Body $b
+   $b = '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Xin chào"}]}'
+   Invoke-RestMethod https://api.openai.com/v1/chat/completions -Method Post -Headers $h -Body $b
    ```
 
    Thấy câu trả lời tiếng Việt là được.
@@ -49,14 +51,21 @@ trên Vercel rồi Redeploy.
 Các biến cần đặt (trong `.env` cho cách A, `deploy/.env` cho cách B):
 
 ```
-LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-LLM_MODEL_NAME=gemini-3.8-flash
-LLM_API_KEY=<key Gemini>
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_MODEL_NAME=gpt-4o-mini
+LLM_API_KEY=<key OpenAI>
 ALERT_USE_LLM=0
 ```
 
-`ALERT_USE_LLM=0` để chấm tin bằng điểm sentiment có sẵn, dành hạn mức free cho chatbot.
-Muốn quay lại vLLM trên máy GPU thì chỉ cần đổi lại ba biến `LLM_*`.
+- Dùng `gpt-4o-mini` ($0.15 / $0.60 mỗi 1M token vào/ra). Đừng chọn dòng `gpt-5*`: các model
+  này không nhận `temperature` khác mặc định mà agent đang gửi, sẽ báo lỗi.
+- `ALERT_USE_LLM=0` để chấm tin bằng điểm sentiment có sẵn, tiết kiệm credit; đặt `1` nếu muốn
+  LLM viết lý do cho từng tin.
+- Muốn 0đ: dùng Gemini API gói free (key tại https://aistudio.google.com/apikey, khoảng
+  10 lượt/phút, Google có thể dùng nội dung gói free để cải thiện sản phẩm):
+  `LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`,
+  `LLM_MODEL_NAME=gemini-3.8-flash`.
+- Muốn quay lại vLLM trên máy GPU: đổi lại ba biến `LLM_*` như README gốc.
 
 Tạo thêm một chuỗi ngẫu nhiên làm `API_KEY` cho backend:
 
@@ -245,12 +254,13 @@ Redeploy**. `NEXT_PUBLIC_API_KEY` lộ ra trình duyệt, chỉ chặn được 
 Mở `https://<tên-dự-án>.vercel.app` bằng Chrome hoặc Edge:
 
 - Chấm trạng thái ở góc trái xanh, khối VN30 hiện ra: kết nối `/live/stream` và Vietcap ổn.
-- Bấm một mã, hỏi "tin gì về FPT?": chatbot trả lời bằng Gemini và có nguồn CafeF.
+- Bấm một mã, hỏi "tin gì về FPT?": chatbot trả lời và có nguồn CafeF.
 
 | Triệu chứng | Nguyên nhân thường gặp |
 |---|---|
 | Console trình duyệt báo lỗi CORS | `CORS_ORIGINS` chưa có đúng domain Vercel, hoặc chưa khởi động lại backend |
 | `401 Sai hoặc thiếu X-API-Key` | `NEXT_PUBLIC_API_KEY` khác `API_KEY`, hoặc chưa Redeploy Vercel |
-| Chatbot báo lỗi 429 | Hết hạn mức Gemini free theo phút/ngày; chờ một lúc |
+| Chatbot báo lỗi 429 hoặc `insufficient_quota` | Hết credit OpenAI (nạp thêm) hoặc gọi quá nhanh; với Gemini free là hết hạn mức phút/ngày |
+| Chatbot báo lỗi 401 từ LLM | `LLM_API_KEY` sai hoặc đã bị thu hồi |
 | Bản đồ trống, chatbot vẫn trả lời | Vietcap chặn IP máy chủ (xem Bước 2B mục 4) |
 | Không mở được `/health` | Cách A: Funnel chưa bật hoặc máy tắt. Cách B: chưa mở cổng 80/443 ở Security List hoặc iptables |
