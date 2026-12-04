@@ -16,6 +16,9 @@ class Phase2DatasetConfig:
     signal_buffer_bps: float = 15.0
     feature_version: int = 1
     news_enabled: bool = False
+    # "per_symbol_rows": N hàng cuối của từng mã (v1, giữ nguyên để tái lập hash cũ).
+    # "market_dates": mốc cắt chung theo lịch phiên VNINDEX; dùng cho nhiều mã (v2).
+    split_mode: str = "per_symbol_rows"
 
     def __post_init__(self) -> None:
         normalized = tuple(str(s).strip().upper() for s in self.symbols if str(s).strip())
@@ -32,6 +35,8 @@ class Phase2DatasetConfig:
             raise ValueError("min_train_rows phải >= 30")
         if self.round_trip_cost_bps < 0 or self.signal_buffer_bps < 0:
             raise ValueError("chi phí và signal buffer không được âm")
+        if self.split_mode not in ("per_symbol_rows", "market_dates"):
+            raise ValueError("split_mode phải là per_symbol_rows hoặc market_dates")
         if self.feature_version < 1:
             raise ValueError("feature_version phải >= 1")
 

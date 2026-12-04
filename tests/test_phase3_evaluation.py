@@ -8,6 +8,7 @@ import pandas as pd
 from modules.ML.phase3_config import Phase3Config
 from modules.ML.phase3_evaluation import (
     baseline_comparison, expanding_date_folds, load_phase3_dataset, symbol_prior_probabilities,
+    train_cv_gate,
 )
 from modules.ML.phase3_models import build_logistic
 
@@ -89,6 +90,22 @@ class Phase3EvaluationTests(unittest.TestCase):
         worse = baseline_comparison(train, evaluate, {"log_loss": 2.0})
         self.assertGreater(better["log_loss_skill_vs_symbol_prior"], 0)
         self.assertLess(worse["log_loss_skill_vs_symbol_prior"], 0)
+
+    def test_train_cv_gate_never_reads_validation_targets(self):
+        frame = self._frame()
+        config = Phase3Config(cv_folds=2, min_train_dates=30)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "dataset.csv"
+            frame.to_csv(path, index=False)
+            first = train_cv_gate(path, Path(folder), "logistic", config=config)
+            changed = frame.copy()
+            changed.loc[changed["split"].eq("validation"), "target"] = "UP"
+            changed.to_csv(path, index=False)
+            second = train_cv_gate(path, Path(folder), "logistic", config=config)
+            self.assertTrue((Path(folder) / "logistic_train_cv_gate.json").exists())
+        self.assertEqual(first["cv_folds"], second["cv_folds"])
+        self.assertFalse(first["validation_read"])
+        self.assertEqual(len(first["cv_folds"]), 2)
 
 
 if __name__ == "__main__":
