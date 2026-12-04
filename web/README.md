@@ -36,3 +36,4 @@ cũng đọc được. Nó chỉ chặn được gọi ngẫu nhiên, không ph�
 - `components/TickerPanel.tsx`: panel chi tiết + tóm tắt tin qua `/chat`.
 - `lib/mapLayout.ts`: hàm thuần xếp lưới, chiều cao, màu (có test).
 - `lib/api.ts`: gọi backend.
+- `public/fonts/label-bold.ttf`: DejaVu Sans Bold (giấy phép DejaVu, dùng tự do), cắt còn ký tự ASCII cho nhãn 3D.
