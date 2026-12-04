@@ -150,6 +150,18 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(group.call_count, 1)
 
+    def test_market_vn30_empty_board_is_502_and_not_cached(self):
+        import pandas as pd
+        from modules.api import vci_client
+
+        server._VN30_CACHE.update(at=0.0, data=None)
+        with patch.object(vci_client, "symbols_by_group", return_value=["FPT"]), \
+                patch.object(vci_client, "price_board", return_value=pd.DataFrame()):
+            r = self.client.get("/market/vn30")
+        self.assertEqual(r.status_code, 502)
+        self.assertIn("không trả về giá", r.json()["detail"])
+        self.assertIsNone(server._VN30_CACHE["data"])
+
     def test_market_vn30_upstream_error_becomes_502(self):
         from modules.api import vci_client
 
