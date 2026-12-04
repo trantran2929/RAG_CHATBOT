@@ -73,6 +73,7 @@ class IngestionTests(unittest.TestCase):
             stats = run_ingestion_cycle("cafef_articles", max_pages=3, max_age_days=3, now_ts=now)
 
         self.assertEqual([d["id"] for d in captured], ["new"])
+        self.assertEqual(captured[0]["collected_at_ts"], now)
         self.assertEqual(stats["upserted"], 1)
         self.assertEqual(stats["new_docs"], 1)
 

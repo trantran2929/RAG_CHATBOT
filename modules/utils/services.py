@@ -210,6 +210,7 @@ class SentimentServices:
         import torch
         from transformers import AutoTokenizer, AutoModelForSequenceClassification, pipeline
 
+        self.model_id = model_id
         self.max_len = int(max_len)
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.ready = False

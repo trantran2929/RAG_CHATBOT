@@ -147,6 +147,8 @@ def load_to_vector_db(
                 "sentiment": float(s_out.get("sentiment", 0.0)),
                 "label": str(s_out.get("label", "neu")),
                 "source": d.get("source", "cafef") or "cafef",
+                "collected_at_ts": int(d.get("collected_at_ts", 0) or 0),
+                "sentiment_model": str(getattr(sentiment_services, "model_id", "") or "none"),
             }
 
             points.append(

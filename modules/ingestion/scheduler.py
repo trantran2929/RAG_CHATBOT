@@ -141,6 +141,11 @@ def run_ingestion_cycle(
     )
     print(f"[Ingestion] Sau khi lọc, còn {len(new_docs)} docs mới cần upsert")
 
+    # Thời điểm hệ thống thực sự có bài (point-in-time); khác time_ts là giờ đăng
+    # (có thể ước lượng từ "x giờ trước"). Feature tin chỉ được dùng bài có
+    # collected_at_ts trước giờ ra quyết định.
+    new_docs = [{**d, "collected_at_ts": cycle_now} for d in new_docs]
+
     upserted = 0
     if new_docs:
         from modules.ingestion.loader import load_to_vector_db

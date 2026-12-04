@@ -1,0 +1,21 @@
+# Dependency tối thiểu cho container ingestion (crawl → sentiment/embedding → Qdrant,
+# và refresh model SARIMAX). Tránh các gói nặng chỉ dùng cho fine-tune/UI
+# (unsloth, bitsandbytes, xformers, timm, streamlit…) trong requirements.txt.
+transformers==4.56.2
+sentence-transformers
+huggingface-hub
+qdrant-client
+redis
+python-dotenv
+langchain
+langchain-openai
+requests
+beautifulsoup4
+numpy
+pandas
+pytz
+holidays
+joblib
+statsmodels
+scikit-learn>=1.5,<2
+xgboost>=2.1,<3
