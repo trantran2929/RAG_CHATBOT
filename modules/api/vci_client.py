@@ -4,8 +4,9 @@ PyPI đã cách ly gói `vnstock` và `vnai` (24–25/09/2026), nên dự án g�
 endpoint VCI mà vnstock 3.x vẫn bọc. Endpoint không có SLA: mọi hàm đều raise
 `VCIError` khi lỗi để code gọi tự fallback.
 
-Đơn vị: giá OHLC của cổ phiếu trả về theo **nghìn đồng** (giống vnstock),
-chỉ số (VNINDEX, VN30…) theo **điểm**. `stock_api._stock_prices_to_vnd` lo việc đổi đơn vị.
+Đơn vị: API gap-chart trả giá cổ phiếu theo **VNĐ** (đã kiểm tra trên máy thật,
+FPT ≈ 46.800). `history`/`intraday` chia 1000 để giữ quy ước **nghìn đồng** của
+vnstock mà `stock_api._stock_prices_to_vnd` đang dựa vào; chỉ số giữ đơn vị **điểm**.
 """
 
 from __future__ import annotations
@@ -62,6 +63,14 @@ def _request(method: str, path: str, *, json_body=None, params=None, retries: in
     raise VCIError(f"VCI {method} {path} lỗi: {last}")
 
 
+def _to_thousand_vnd(frame: pd.DataFrame, symbol: str) -> pd.DataFrame:
+    if symbol.upper() in INDEX_SYMBOLS or frame.empty:
+        return frame
+    out = frame.copy()
+    out[["open", "high", "low", "close"]] = out[["open", "high", "low", "close"]] / 1000.0
+    return out
+
+
 def _parse_ohlc_block(block: dict) -> pd.DataFrame:
     if not isinstance(block, dict) or not block.get("t"):
         return pd.DataFrame(columns=OHLCV)
@@ -110,7 +119,7 @@ def history(symbol: str, start: str, end: Optional[str] = None) -> pd.DataFrame:
     # countBack tính theo phiên; dư ra một chút rồi cắt theo ngày.
     count_back = max(5, int((end_dt - start_dt).days * 5 / 7) + 20)
     blocks = _ohlc([symbol], "ONE_DAY", _end_ts(end), count_back)
-    frame = _parse_ohlc_block(blocks[0] if blocks else {})
+    frame = _to_thousand_vnd(_parse_ohlc_block(blocks[0] if blocks else {}), symbol)
     frame = frame[(frame.index >= pd.Timestamp(start_dt)) & (frame.index.normalize() <= pd.Timestamp(end_dt))]
     if frame.empty:
         raise VCIError(f"VCI không có lịch sử cho {symbol}")
@@ -120,11 +129,11 @@ def history(symbol: str, start: str, end: Optional[str] = None) -> pd.DataFrame:
 def intraday(symbol: str, minutes: int = 600) -> pd.DataFrame:
     """Nến 1 phút gần nhất (đơn vị như history)."""
     blocks = _ohlc([symbol], "ONE_MINUTE", _end_ts(None), minutes)
-    return _parse_ohlc_block(blocks[0] if blocks else {})
+    return _to_thousand_vnd(_parse_ohlc_block(blocks[0] if blocks else {}), symbol)
 
 
 def price_board(symbols: Iterable[str]) -> pd.DataFrame:
-    """Bảng giá rút gọn từ 2 nến ngày gần nhất (giá cổ phiếu đã đổi sang VNĐ).
+    """Bảng giá rút gọn từ 2 nến ngày gần nhất (giá cổ phiếu theo VNĐ, chỉ số theo điểm).
 
     Cột theo tên mà `stock_api` đang đọc: close_price, reference_price, open_price,
     high_price, low_price, total_trades, percent_change.
@@ -133,21 +142,28 @@ def price_board(symbols: Iterable[str]) -> pd.DataFrame:
     rows = []
     for start in range(0, len(symbols), 50):
         chunk = symbols[start:start + 50]
-        blocks = _ohlc(chunk, "ONE_DAY", _end_ts(None), 2)
-        for symbol, block in zip(chunk, blocks):
+        # countBack=2 trả rỗng trên API thật; lấy dư vài nến rồi dùng 2 nến cuối.
+        blocks = _ohlc(chunk, "ONE_DAY", _end_ts(None), 10)
+        if not blocks and len(chunk) > 1:
+            # Một số trường hợp API không trả lô nhiều mã: gọi lần lượt từng mã.
+            blocks = [(_ohlc([sym], "ONE_DAY", _end_ts(None), 10) or [{}])[0] for sym in chunk]
+        if blocks and all(isinstance(b, dict) and b.get("symbol") for b in blocks):
+            pairs = [(str(b["symbol"]).upper(), b) for b in blocks]
+        else:
+            pairs = list(zip(chunk, blocks))
+        for symbol, block in pairs:
             frame = _parse_ohlc_block(block)
             if frame.empty:
                 continue
-            scale = 1.0 if symbol in INDEX_SYMBOLS else 1000.0
             last = frame.iloc[-1]
             ref = frame["close"].iloc[-2] if len(frame) > 1 else float("nan")
             rows.append({
                 "symbol": symbol,
-                "close_price": last["close"] * scale,
-                "reference_price": ref * scale,
-                "open_price": last["open"] * scale,
-                "high_price": last["high"] * scale,
-                "low_price": last["low"] * scale,
+                "close_price": last["close"],
+                "reference_price": ref,
+                "open_price": last["open"],
+                "high_price": last["high"],
+                "low_price": last["low"],
                 "total_trades": last["volume"],
                 "percent_change": (last["close"] / ref - 1.0) * 100.0 if ref else float("nan"),
                 "trading_date": frame.index[-1],
