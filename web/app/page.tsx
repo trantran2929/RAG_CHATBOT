@@ -38,6 +38,7 @@ export default function Home() {
         <h1>Bản đồ VN30</h1>
         <p>Chiều cao: giá trị giao dịch phiên · Màu: % thay đổi {date ? `· ${date}` : ""}</p>
         {error && <p className="error">Không tải được dữ liệu: {error}</p>}
+        {!loaded && <p>Đang tải dữ liệu VN30 từ backend…</p>}
         {!error && loaded && items.length === 0 && (
           <p className="error">Backend trả về danh sách VN30 rỗng.</p>
         )}
