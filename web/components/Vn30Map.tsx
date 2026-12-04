@@ -1,10 +1,13 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { Html, OrbitControls } from "@react-three/drei";
-import { useState } from "react";
+import { Billboard, OrbitControls, Text } from "@react-three/drei";
+import { Suspense, useState } from "react";
 
 import type { Tile } from "@/lib/mapLayout";
+
+// Font cục bộ (DejaVu Sans Bold, chỉ ký tự ASCII) để troika không phải tải font từ CDN.
+const LABEL_FONT = "/fonts/label-bold.ttf";
 
 function TileBox({ tile, selected, onSelect }: {
   tile: Tile;
@@ -28,12 +31,17 @@ function TileBox({ tile, selected, onSelect }: {
           emissiveIntensity={selected ? 0.25 : hover ? 0.15 : 0}
         />
       </mesh>
-      <Html position={[0, tile.height + 0.35, 0]} center distanceFactor={16} zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
-        <div className="tile-label">
-          <b>{tile.symbol}</b>
-          <span>{pct === null ? "—" : `${pct > 0 ? "+" : ""}${pct.toFixed(2)}%`}</span>
-        </div>
-      </Html>
+      {/* Chữ 3D (troika) thay cho <Html>: <Html> tạo React root riêng và báo lỗi unmount với React 19. */}
+      <Suspense fallback={null}>
+      <Billboard position={[0, tile.height + 0.45, 0]}>
+        <Text font={LABEL_FONT} fontSize={0.3} color="#f9fafb" outlineWidth={0.02} outlineColor="#000000" anchorY="bottom">
+          {tile.symbol}
+        </Text>
+        <Text font={LABEL_FONT} fontSize={0.22} color="#e5e7eb" outlineWidth={0.015} outlineColor="#000000" anchorY="top" position={[0, -0.02, 0]}>
+          {pct === null ? "—" : `${pct > 0 ? "+" : ""}${pct.toFixed(2)}%`}
+        </Text>
+      </Billboard>
+      </Suspense>
     </group>
   );
 }
