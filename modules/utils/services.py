@@ -1,6 +1,5 @@
 from qdrant_client import QdrantClient
 from qdrant_client.http import models
-import redis
 from transformers import AutoTokenizer, AutoModel
 import torch
 from dotenv import load_dotenv
@@ -10,6 +9,8 @@ from rank_bm25 import BM25Okapi
 from sentence_transformers import CrossEncoder
 import numpy as np
 from langchain.chat_models import init_chat_model
+from modules.utils.redis_client import create_redis_client
+from modules.utils import sparse_encoder
 
 # Load biến môi trường
 load_dotenv()
@@ -33,7 +34,7 @@ class QdrantServices:
         collections = [c.name for c in self.client.get_collections().collections]
         if self.collection_name not in collections:
             print(f"Tạo mới collection `{self.collection_name}`")
-            self.client.recreate_collection(
+            self.client.create_collection(
                 collection_name=self.collection_name,
                 vectors_config={
                     "dense_vector": models.VectorParams(
@@ -52,11 +53,12 @@ qdrant_services = QdrantServices()
 
 class RedisCacheServices:
     def __init__(self, db=0):
-        host = os.getenv("REDIS_HOST", "localhost")
-        port = int(os.getenv("REDIS_PORT", 6379))
-        self.client = redis.Redis(host=host, port=port, db=db, decode_responses=True)
+        self.client = create_redis_client(db=db)
 
 redis_services = RedisCacheServices()
+
+DEFAULT_LLM_MODEL = "Qwen/Qwen2.5-7B-Instruct-AWQ"
+
 
 class LLMServices:
     def __init__(
@@ -65,17 +67,18 @@ class LLMServices:
         model_name: str | None = None,
     ):
         """
-        Wrapper cho LLM (Llama 3 8B Instruct chạy qua vLLM trên server ckey).
+        Wrapper cho LLM chạy qua vLLM (API OpenAI-compatible).
 
         - base_url: URL OpenAI-compatible, mặc định = http://localhost:8000/v1
-                    (gọi qua SSH tunnel: ssh -p 2357 -L 8000:localhost:8000 root@n1.ckey.vn)
-        - model_name: tên model mà vLLM serve, mặc định: meta-llama/Meta-Llama-3-8B-Instruct
+                    (thường gọi qua SSH tunnel tới máy thuê GPU)
+        - model_name: tên model mà vLLM serve (LLM_MODEL_NAME),
+                      mặc định: Qwen/Qwen2.5-7B-Instruct-AWQ
         """
         # Đọc từ env trước, nếu không có thì dùng default
         self.base_url = (base_url or os.getenv("LLM_BASE_URL", "http://localhost:8000/v1")).rstrip("/")
         self.model_name = model_name or os.getenv(
             "LLM_MODEL_NAME",
-            "meta-llama/Meta-Llama-3-8B-Instruct",
+            DEFAULT_LLM_MODEL,
         )
 
         # vLLM không check thật api_key, nhưng OpenAI client bắt buộc có
@@ -145,7 +148,9 @@ class EmbedderServices:
             self.auto_fit_bm25(collection_name, max_docs)
 
     def fit_bm25(self,corpus):
-        self.corpus_tokens = [doc.split(" ")  for doc in corpus]
+        # Chỉ dùng để lấy IDF cho trọng số query; index sparse là hash ổn định
+        # (xem modules/utils/sparse_encoder.py) nên không phụ thuộc vocab này.
+        self.corpus_tokens = [sparse_encoder.tokenize(doc) for doc in corpus]
         self.bm25 = BM25Okapi(self.corpus_tokens)
         unique_tokens = sorted(set(token for doc in self.corpus_tokens for token in doc))
         self.vocab = {token: idx for idx, token in enumerate(unique_tokens)}
@@ -180,30 +185,26 @@ class EmbedderServices:
         ).to(self.device)
         with torch.no_grad():
             outputs = self.dense_model(**inputs)
-        return outputs.last_hidden_state.mean(dim=1).cpu().numpy().tolist()
+        # Mean pooling chỉ trên token thật: trước đây mean cả token padding nên
+        # embedding của một doc phụ thuộc vào doc dài nhất trong cùng batch.
+        mask = inputs["attention_mask"].unsqueeze(-1).to(outputs.last_hidden_state.dtype)
+        summed = (outputs.last_hidden_state * mask).sum(dim=1)
+        counts = mask.sum(dim=1).clamp(min=1e-9)
+        return (summed / counts).cpu().numpy().tolist()
         
-    def encode_sparse(self, texts):
-        if self.bm25 is None or not hasattr(self, "vocab") or len(self.vocab) == 0:
-            raise ValueError("BM25 chưa được fit")
-        
+    def encode_sparse_docs(self, texts):
+        """Sparse vector cho doc khi ingest (trọng số TF kiểu BM25, index = hash token)."""
         if isinstance(texts, str):
             texts = [texts]
+        return [sparse_encoder.encode_doc(t) for t in texts]
 
-        results = []
-        for text in texts:
-            tokens = text.split(" ")
-            index_map = {}
-            for token in tokens:
-                if token in self.vocab:
-                    idx = self.vocab[token]
-                    val = self.bm25.idf.get(token, 0.0)
-                    if val > 0:
-                        index_map[idx] = index_map.get(idx, 0.0) + val
-            indices = sorted(list(index_map.keys()))
-            values = list(index_map.values())
-            results.append({"indices": indices, "values": values})
-        return results
-        
+    def encode_sparse_query(self, texts):
+        """Sparse vector cho query (trọng số IDF nếu đã fit BM25, ngược lại 1.0)."""
+        if isinstance(texts, str):
+            texts = [texts]
+        idf = getattr(self.bm25, "idf", None) if self.bm25 is not None else None
+        return [sparse_encoder.encode_query(t, idf) for t in texts]
+
 embedder_services = EmbedderServices(auto_fit=True)
 
 class RerankerServices:

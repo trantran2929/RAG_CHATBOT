@@ -19,6 +19,9 @@ CONSTRAINTS = """
 - Chỉ trả lời nội dung cuối cùng dưới mục **Assistant:**, đừng lặp lại hướng dẫn.
 """
 
+MAX_HISTORY_MESSAGES = 6
+MAX_HISTORY_MESSAGE_CHARS = 600
+
 INTENT_TASKS = {
     "market": "Phân tích xu hướng cổ phiếu/thị trường bằng cách kết hợp dữ liệu API (giá cổ phiếu, thị trường) và tin tức gần nhất.",
     "stock": "Tóm tắt thông tin giá/hành vi cổ phiếu hiện tại hoặc lịch sử.",
@@ -127,12 +130,18 @@ def build_prompt(state: GlobalState, max_context_chars: int = 5000) -> GlobalSta
     if getattr(state, "api_response", None):
         prompt_parts.append("## Dữ liệu API:\n" + state.api_response.strip())
 
-    history_msgs = (getattr(state, "conversation_history", []) or [])
+    # Chỉ đưa vài lượt gần nhất, mỗi lượt cắt ngắn: model chạy với max-model-len 8192
+    # nên đưa cả 50 tin nhắn cũ dễ làm vLLM từ chối request vì vượt context.
+    history_msgs = (getattr(state, "conversation_history", []) or [])[-MAX_HISTORY_MESSAGES:]
     if history_msgs:
         lines = []
         for msg in history_msgs:
+            if not isinstance(msg, dict):
+                continue
             role = msg.get("role", "").capitalize()
-            content = msg.get("content", "").strip()
+            content = (msg.get("content") or "").strip()
+            if len(content) > MAX_HISTORY_MESSAGE_CHARS:
+                content = content[:MAX_HISTORY_MESSAGE_CHARS].rstrip() + "..."
             if role in ["User", "Assistant"] and content:
                 lines.append(f"**{role}:** {content}")
         if lines:

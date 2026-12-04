@@ -122,12 +122,7 @@ def load_to_vector_db(
         dense_vecs = embedder_services.encode_dense(texts)
 
         try:
-            embedder_services.fit_bm25(texts)
-        except Exception as e:
-            print(f"[Loader] Lỗi khi fit BM25: {e}")
-
-        try:
-            sparse_vecs = embedder_services.encode_sparse(texts)
+            sparse_vecs = embedder_services.encode_sparse_docs(texts)
         except Exception as e:
             print(f"[Loader] Lỗi khi encode sparse vectors: {e}")
             sparse_vecs = [{"indices": [], "values": []} 

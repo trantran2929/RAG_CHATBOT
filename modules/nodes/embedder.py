@@ -27,7 +27,7 @@ def embed_query(state: GlobalState) -> GlobalState:
 
     sparse_vec = None
     try:
-        sparse_vec = embedder_services.encode_sparse([query])
+        sparse_vec = embedder_services.encode_sparse_query([query])
         state.add_debug("embed_sparse_status", "ok")
     except Exception as e:
         sparse_vec = None

@@ -7,7 +7,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.10+-blue?style=flat-square"/>
-  <img src="https://img.shields.io/badge/LLM-Llama--3-orange?style=flat-square"/>
+  <img src="https://img.shields.io/badge/LLM-Qwen2.5-orange?style=flat-square"/>
   <img src="https://img.shields.io/badge/VectorDB-Qdrant-red?style=flat-square"/>
   <img src="https://img.shields.io/badge/RAG-Hybrid-green?style=flat-square"/>
   <img src="https://img.shields.io/badge/Status-Active-success?style=flat-square"/>
@@ -66,7 +66,7 @@ flowchart TD
     F --> G[Retriever]
     G --> H[Reranker]
     H --> I[Prompt Builder]
-    I --> J[LLM - Llama 3]
+    I --> J[LLM - Qwen2.5 7B]
 
     D --> K[Response]
     J --> K
@@ -118,7 +118,7 @@ Combines multiple retrieval techniques:
 
 ### 🤖 4. LLM Integration
 
-- Model: **Llama-3 8B Instruct (vLLM)**
+- Model: **Qwen2.5-7B-Instruct-AWQ (vLLM, tool-calling)**, đổi bằng biến `LLM_MODEL_NAME`
 - Generates responses grounded in retrieved context
 - Produces answers that are:
   - Natural
@@ -167,7 +167,7 @@ Uses multiple data sources:
 - Sentence Transformers  
 - BM25 (rank_bm25)  
 - Cross-Encoder (reranking)  
-- Llama-3 (vLLM)  
+- Qwen2.5-7B-Instruct-AWQ (vLLM)  
 
 ---
 

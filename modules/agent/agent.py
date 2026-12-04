@@ -61,11 +61,13 @@ def create_llm(config: AgentConfig):
 
 
 # ---------------------------------------------------------------------------
-# Hỗ trợ model nhỏ (vd. Llama 3 8B) đôi khi trả tool call dạng JSON trong content
+# Hỗ trợ model nhỏ (vd. Llama 3 8B, Qwen2.5 7B) đôi khi trả tool call dạng JSON
+# trong content (có thể bọc trong <tool_call>...</tool_call> kiểu Hermes/Qwen)
 # thay vì trường tool_calls chuẩn.
 # ---------------------------------------------------------------------------
 
 _JSON_BLOCK_RE = re.compile(r"\{.*\}", re.S)
+_HERMES_CALL_RE = re.compile(r"<tool_call>\s*(.*?)\s*(?:</tool_call>|$)", re.S)
 
 
 def _recover_text_tool_calls(msg: AIMessage, tool_names: Sequence[str]) -> AIMessage:
@@ -74,15 +76,21 @@ def _recover_text_tool_calls(msg: AIMessage, tool_names: Sequence[str]) -> AIMes
     text = msg.content.strip()
     text = re.sub(r"^<\|python_tag\|>", "", text).strip()
     text = re.sub(r"^```(?:json)?|```$", "", text).strip()
-    match = _JSON_BLOCK_RE.search(text)
-    if not match or match.start() > 0:
-        return msg
-    try:
-        payload = json.loads(match.group(0))
-    except (ValueError, TypeError):
-        return msg
+    if text.startswith("<tool_call>"):
+        try:
+            items = [json.loads(block) for block in _HERMES_CALL_RE.findall(text)]
+        except (ValueError, TypeError):
+            return msg
+    else:
+        match = _JSON_BLOCK_RE.search(text)
+        if not match or match.start() > 0:
+            return msg
+        try:
+            payload = json.loads(match.group(0))
+        except (ValueError, TypeError):
+            return msg
+        items = payload if isinstance(payload, list) else [payload]
 
-    items = payload if isinstance(payload, list) else [payload]
     calls = []
     for item in items:
         if not isinstance(item, dict):
@@ -214,6 +222,9 @@ class ChatAgent:
             content = (item.get("content") or "").strip()
             if not content:
                 continue
+            max_chars = self.config.max_history_chars
+            if max_chars > 0 and len(content) > max_chars:
+                content = content[:max_chars].rstrip() + " ...(đã rút gọn)"
             role = (item.get("role") or "").lower()
             if role == "user":
                 msgs.append(HumanMessage(content=content))

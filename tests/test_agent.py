@@ -135,6 +135,39 @@ class AgentLoopTests(unittest.TestCase):
         self.assertEqual(result.tool_calls[0]["tool"], "get_stock_quote")
         self.assertEqual(result.answer, "HPG đang ở 27.000 VND.")
 
+    def test_recovers_hermes_tool_call_tags_in_content(self):
+        msg = AIMessage(
+            content=(
+                '<tool_call>\n{"name": "get_stock_quote", "arguments": {"symbol": "FPT"}}\n</tool_call>\n'
+                '<tool_call>\n{"name": "forecast_stock", "arguments": {"symbol": "FPT"}}\n</tool_call>'
+            )
+        )
+        out = _recover_text_tool_calls(msg, ["get_stock_quote", "forecast_stock"])
+        self.assertEqual([c["name"] for c in out.tool_calls], ["get_stock_quote", "forecast_stock"])
+        self.assertEqual(out.tool_calls[0]["args"], {"symbol": "FPT"})
+
+    def test_hermes_tag_with_unknown_tool_is_left_as_text(self):
+        msg = AIMessage(content='<tool_call>{"name": "rm_rf", "arguments": {}}</tool_call>')
+        self.assertIs(_recover_text_tool_calls(msg, ["get_stock_quote"]), msg)
+
+    def test_long_history_messages_are_clipped(self):
+        agent, llm = self.make_agent([AIMessage(content="ok")])
+        agent.config = AgentConfig(max_history_turns=2, max_history_chars=50)
+        history = [
+            {"role": "user", "content": "hỏi cũ"},
+            {"role": "assistant", "content": "x" * 5000},
+        ]
+        agent.run("mới", history=history)
+        old_answer = llm.calls[0][2].content
+        self.assertLess(len(old_answer), 100)
+        self.assertTrue(old_answer.startswith("x" * 50))
+
+    def test_default_model_is_qwen(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(AgentConfig().model_name, "Qwen/Qwen2.5-7B-Instruct-AWQ")
+        with patch.dict(os.environ, {"LLM_MODEL_NAME": "my-model"}, clear=True):
+            self.assertEqual(AgentConfig().model_name, "my-model")
+
     def test_plain_text_is_not_treated_as_tool_call(self):
         msg = AIMessage(content="Chỉ số tăng {mạnh} hôm nay")
         self.assertIs(_recover_text_tool_calls(msg, ["get_stock_quote"]), msg)
