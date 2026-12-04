@@ -16,19 +16,14 @@ from modules.api.stock_api import get_time_vn
 
 
 def universe_symbols(group: str) -> tuple:
-    """Thành phần hiện tại của rổ (vd. VN30) từ vnstock.
+    """Thành phần hiện tại của rổ (vd. VN30) từ API VCI.
 
     Lưu ý survivorship bias: đây là danh mục tại thời điểm chạy, không phải danh mục
     lịch sử; metadata ghi rõ nguồn để không diễn giải kết quả như rổ point-in-time.
     """
-    from vnstock import Listing
+    from modules.api import vci_client
 
-    raw = Listing(source="VCI").symbols_by_group(group.upper())
-    values = raw.tolist() if hasattr(raw, "tolist") else list(raw)
-    symbols = tuple(sorted({str(s).strip().upper() for s in values if str(s).strip()}))
-    if not symbols:
-        raise ValueError(f"không lấy được danh mục {group}")
-    return symbols
+    return tuple(vci_client.symbols_by_group(group))
 
 
 def main() -> None:
@@ -56,7 +51,7 @@ def main() -> None:
     if args.universe:
         extra = {
             "universe": args.universe.upper(),
-            "universe_source": "vnstock Listing(source=VCI).symbols_by_group",
+            "universe_source": "VCI price/symbols/getByGroup",
             "universe_fetched_at": get_time_vn(),
             "universe_note": "danh mục hiện tại, không point-in-time: có survivorship bias, "
                              "kết quả nên coi là cận trên",

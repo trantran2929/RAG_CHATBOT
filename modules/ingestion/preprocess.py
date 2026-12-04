@@ -2,7 +2,7 @@ import os, re, json, time, hashlib, unicodedata
 from pathlib import Path
 from typing import List, Dict, Set
 import pandas as pd
-from vnstock import Listing
+from modules.api import vci_client
 
 CACHE_PATH = Path(os.getenv("TICKER_CACHE_PATH", "data/symbols.json"))
 CACHE_TTL  = int(os.getenv("TICKER_CACHE_TTL", 24 * 3600))  # 1 ngày
@@ -37,8 +37,7 @@ def _save_cached_symbols(symbols: List[str]):
         pass
 
 def _load_all_tickers_from_vnstock() -> List[str]:
-    listing = Listing()
-    syms = listing.all_symbols()
+    syms = vci_client.all_symbols()
     if isinstance(syms, list):
         out = syms
     else:

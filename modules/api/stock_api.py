@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 import pytz
 
-from vnstock import Quote, Trading
+from modules.api import vci_client
 from modules.api.time_api import get_now
 
 VN_TZ = pytz.timezone("Asia/Ho_Chi_Minh")
@@ -168,16 +168,11 @@ def _normalize_history_df(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _quote_history_with_fallback(symbol: str, start: str, end: str) -> pd.DataFrame:
-    for src in ("VCI", "TCBS", "MSN"):
-        try:
-            q = Quote(symbol=symbol, source=src)
-            raw = q.history(start=start, end=end)
-            dfn = _normalize_history_df(raw)
-            if dfn is not None and not dfn.empty:
-                return dfn
-        except Exception:
-            continue
-    raise ValueError(f"Không lấy được lịch sử cho {symbol} từ VCI/TCBS/MSN")
+    raw = vci_client.history(symbol, start=start, end=end)
+    dfn = _normalize_history_df(raw)
+    if dfn is None or dfn.empty:
+        raise ValueError(f"Không lấy được lịch sử cho {symbol} từ VCI")
+    return dfn
 
 
 _CANDIDATE_INDICES: List[str] = [
@@ -284,8 +279,7 @@ def get_stock_quote(symbol: str) -> dict:
 
     # 1. realtime board
     try:
-        trading = Trading()
-        df = trading.price_board(symbols_list=[symbol])
+        df = vci_client.price_board([symbol])
         if df is None or df.empty:
             raise ValueError("Không có dữ liệu cổ phiếu.")
         df = _normalize_price_board_columns(df)
@@ -327,7 +321,7 @@ def get_stock_quote(symbol: str) -> dict:
             "volume": int(vol or 0),
             "timestamp": get_time_vn(),
             "market_date": market_date_str,
-            "source": "VNStock.Trading",
+            "source": "VCI.price_board",
             "fallback": False,
         }
 
@@ -366,10 +360,10 @@ def get_stock_quote(symbol: str) -> dict:
                     "fallback": True,
                     "fallback_date": fb_date,
                     "market_date": fb_date,
-                    "source": "VNStock.Quote(Fallback)",
+                    "source": "VCI.history(Fallback)",
                 }
         except Exception as ex:
-            print(f"[VNStock] Fallback Quote lỗi {symbol}: {ex}")
+            print(f"[VCI] Fallback history lỗi {symbol}: {ex}")
 
         return {"symbol": symbol, "price": None, "error": "Không có dữ liệu giao dịch gần đây."}
 
@@ -386,7 +380,7 @@ def get_top_stocks(limit: int = 10, direction: str = "up") -> list:
         if not symbols:
             raise ValueError("Danh sách mã chứng khoán trống.")
 
-        screener_df = Trading().price_board(symbols_list=symbols)
+        screener_df = vci_client.price_board(symbols)
         screener_df = _normalize_price_board_columns(screener_df)
         if screener_df.empty or "percent_change" not in screener_df.columns:
             raise ValueError("Bảng giá không có cột percent_change.")
@@ -494,7 +488,7 @@ def get_history_prices(symbol: str, days: int = 7) -> dict:
             "history": recs,
             "days": days,
             "timestamp": get_time_vn(),
-            "source": "VNStock.Quote(FallbackOK)",
+            "source": "VCI.history",
         }
     except Exception as e:
         print(f"[VNStock] Lỗi lịch sử {symbol}: {e}")
@@ -851,60 +845,24 @@ def get_intraday_df(
     source: str | None = None,
     debug: bool = False,
 ) -> pd.DataFrame:
-    """
-    Lấy intraday OHLCV:
-      - Ưu tiên: Quote(symbol=SYM).intraday()
-      - sau đó Quote().intraday(symbol=SYM)
-      - thử các source VCI, TCBS, MSN
-      - fallback Trading/Data
-    """
+    """Lấy intraday OHLCV 1 phút từ VCI rồi chuẩn hoá/cắt theo days."""
     sym = _sanitize_symbol(symbol)
     try:
         _validate_symbol(sym)
     except ValueError:
         return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
 
-    # 1) Quote(symbol=...).intraday()
     try:
-        q = Quote(symbol=sym) if source is None else Quote(symbol=sym, source=source)
-        raw = q.intraday()
+        raw = vci_client.intraday(sym)
+        if sym not in vci_client.INDEX_SYMBOLS:
+            raw = _stock_prices_to_vnd(raw)  # VCI trả nghìn đồng; intraday hiển thị VNĐ
+        raw = raw.reset_index()
         df = _finalize_intraday(raw, interval, days, debug=debug)
         if not df.empty:
             return df
-    except Exception:
-        pass
-
-    # 2) Quote().intraday(symbol=SYM)
-    try:
-        q2 = Quote() if source is None else Quote(source=source)
-        raw2 = q2.intraday(symbol=sym)
-        df2 = _finalize_intraday(raw2, interval, days, debug=debug)
-        if not df2.empty:
-            return df2
-    except Exception:
-        pass
-
-    # 3) thử nguồn cụ thể
-    for src in ("VCI", "TCBS", "MSN"):
-        try:
-            qx = Quote(symbol=sym, source=src)
-            rawx = qx.intraday()
-            dfx = _finalize_intraday(rawx, interval, days, debug=debug)
-            if not dfx.empty:
-                return dfx
-        except Exception:
-            continue
-
-    # 4) Trading().intraday
-    try:
-        tr = Trading()
-        if hasattr(tr, "intraday"):
-            raw_t = tr.intraday(symbols_list=[sym], interval=interval, days=days)
-            df_t = _finalize_intraday(raw_t, interval, days, debug=debug)
-            if not df_t.empty:
-                return df_t
-    except Exception:
-        pass
+    except Exception as exc:
+        if debug:
+            print(f"[VCI] intraday {sym} lỗi: {exc}")
 
     return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
 
