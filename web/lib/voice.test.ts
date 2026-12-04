@@ -7,7 +7,7 @@ const items = [
   { symbol: "VCB", sector: "Ngân hàng" },
   { symbol: "BID", sector: "Ngân hàng" },
   { symbol: "FPT", sector: "Công nghệ" },
-  { symbol: "VHM", sector: "Bất động sản" },
+  { symbol: "VHM", sector: "Bất động sản, du lịch" },
 ];
 
 test("nhận ra mã được nhắc tên, ưu tiên hơn ngành", () => {
