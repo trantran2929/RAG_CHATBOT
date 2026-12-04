@@ -135,6 +135,17 @@ class ChatRequest(BaseModel):
     history: Optional[List[HistoryMessage]] = None
 
 
+class Holding(BaseModel):
+    symbol: str = Field(min_length=2, max_length=10)
+    quantity: float = Field(gt=0)
+    avg_cost: float = Field(gt=0)
+
+
+class PortfolioRequest(BaseModel):
+    holdings: List[Holding] = Field(max_length=50)
+    summary: bool = False
+
+
 class ChatResponse(BaseModel):
     session_id: str
     answer: str
@@ -281,6 +292,24 @@ def explain_move(symbol: str) -> Dict[str, Any]:
     if not any(i.get("symbol") == sym for i in items):
         raise HTTPException(status_code=404, detail=f"{sym} không thuộc rổ VN30")
     return to_jsonable(explain.explain_move(sym, items))
+
+
+@app.post("/portfolio/analyze", dependencies=protected)
+def portfolio_analyze(req: PortfolioRequest) -> Dict[str, Any]:
+    """Lãi/lỗ, tỷ trọng và cảnh báo tập trung cho danh mục người dùng gửi lên (không lưu).
+    `summary=true` thêm đoạn tóm tắt phiên do LLM viết."""
+    from modules.server import portfolio
+
+    holdings = [{**h.model_dump(), "symbol": normalize_symbol(h.symbol)} for h in req.holdings]
+    symbols = sorted({h["symbol"] for h in holdings})
+    try:
+        quotes = portfolio.quotes_for(symbols) if symbols else {}
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"Không lấy được giá: {exc}")
+    result = portfolio.analyze(holdings, quotes)
+    if req.summary:
+        result["summary"] = portfolio.summarize(result)
+    return to_jsonable(result)
 
 
 @app.get("/news/alerts", dependencies=protected)
