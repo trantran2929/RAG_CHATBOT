@@ -25,7 +25,6 @@ huggingface-hub
 beautifulsoup4
 bitsandbytes
 timm
-rank_bm25
 unsloth
 langgraph
 underthesea

@@ -73,10 +73,13 @@ cố định cũ (processor → router theo luật → prompt builder) đã đư
 
 Combines multiple retrieval techniques:
 
-- Dense Embeddings (Semantic Search)
-- BM25 (Keyword Search)
+- Dense Embeddings (Semantic Search) — `BAAI/bge-m3`, đa ngôn ngữ, hiểu tiếng Việt
+- BM25 (Keyword Search) — sparse vector hash token, Qdrant tự tính IDF
 - Reciprocal Rank Fusion (RRF)
-- Cross-Encoder Reranking
+- Cross-Encoder Reranking — `BAAI/bge-reranker-v2-m3`
+
+Đổi model embedding (biến `EMBEDDING_MODEL`) thì phải tạo lại collection:
+`python -m modules.ingestion.reindex --yes` (tự sao lưu và embed lại dữ liệu đang có).
 
 👉 This hybrid approach significantly improves retrieval accuracy compared to using a single retrieval method.
 
@@ -142,9 +145,9 @@ Uses multiple data sources:
 
 ### 🤖 AI / NLP
 
-- Sentence Transformers  
-- BM25 (rank_bm25)  
-- Cross-Encoder (reranking)  
+- Sentence Transformers (bge-m3)  
+- BM25 sparse vector (Qdrant IDF)  
+- Cross-Encoder bge-reranker-v2-m3 (reranking)  
 - Qwen2.5-7B-Instruct-AWQ (vLLM)  
 
 ---

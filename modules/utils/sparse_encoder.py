@@ -7,9 +7,10 @@ có index khác nhau giữa doc và query -> tìm kiếm sparse gần như ngẫ
 Ở đây index = crc32(token), không phụ thuộc corpus:
 
 - Doc:   trọng số = phần TF của BM25 (k1, b, độ dài doc / avgdl).
-- Query: trọng số = IDF của token (nếu có bảng IDF), mặc định 1.0.
+- Query: trọng số 1.0 (hoặc IDF nếu truyền bảng idf).
 
-Tích vô hướng query·doc trong Qdrant khi đó xấp xỉ điểm BM25.
+Collection tạo với sparse modifier=IDF nên Qdrant tự nhân IDF khi tìm kiếm;
+điểm query·doc khi đó xấp xỉ điểm BM25.
 """
 from __future__ import annotations
 
