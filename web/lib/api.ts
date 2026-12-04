@@ -1,3 +1,4 @@
+import type { MoveExplanation } from "./live.ts";
 import type { Vn30Item } from "./mapLayout.ts";
 
 const BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8080").replace(/\/$/, "");
@@ -44,3 +45,6 @@ export const summarizeNews = (symbol: string) =>
       history: [],
     }),
   });
+
+export const explainMove = (symbol: string) =>
+  call<MoveExplanation>(`/stocks/${symbol}/explain-move`);

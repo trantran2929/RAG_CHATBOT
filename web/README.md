@@ -16,8 +16,14 @@ Frontend hiển thị rổ VN30 dạng khối 3D:
   và "Bật thông báo trên máy" để nhận thông báo hệ thống. Đây là đánh giá nội dung tin,
   không phải khuyến nghị mua/bán.
 
+- **Vì sao biến động?**: khi một mã VN30 vượt ±3% (`MOVE_ALERT_PCT`) trong phiên, backend gom
+  diễn biến rổ VN30, các mã cùng ngành và tin CafeF 48 giờ gần nhất, rồi nhờ LLM viết 2–3 câu
+  về các yếu tố có thể liên quan (LLM tắt thì dùng đoạn văn dựng từ số liệu). Giải thích hiện
+  trong khung tin và trong panel; panel cũng có nút hỏi cho bất kỳ mã nào. Chưa có dữ liệu khối ngoại.
+
 Dữ liệu lấy từ backend FastAPI (`modules/server/app.py`): `GET /market/vn30`,
-`GET /live/stream` (SSE: sự kiện `vn30`, `alert`, `status`), `GET /news/alerts`,
+`GET /live/stream` (SSE: sự kiện `vn30`, `alert`, `move`, `status`), `GET /news/alerts`,
+`GET /stocks/{mã}/explain-move`,
 `GET /stocks/{mã}/history`, `POST /chat`.
 
 ## Chạy local (Windows/macOS/Linux)

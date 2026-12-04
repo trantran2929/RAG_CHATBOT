@@ -1,6 +1,6 @@
 "use client";
 
-import { impactColor, matchesWatchlist, type NewsAlert } from "@/lib/live";
+import { impactColor, matchesWatchlist, type MoveExplanation, type NewsAlert } from "@/lib/live";
 
 function timeLabel(ts: number): string {
   return new Date(ts * 1000).toLocaleTimeString("vi-VN", {
@@ -8,8 +8,9 @@ function timeLabel(ts: number): string {
   });
 }
 
-export default function AlertFeed({ alerts, watchlist, onlyWatched, setOnlyWatched, onSelect, notifyState, onEnableNotify }: {
+export default function AlertFeed({ alerts, moves, watchlist, onlyWatched, setOnlyWatched, onSelect, notifyState, onEnableNotify }: {
   alerts: NewsAlert[];
+  moves: MoveExplanation[];
   watchlist: string[];
   onlyWatched: boolean;
   setOnlyWatched: (v: boolean) => void;
@@ -18,6 +19,7 @@ export default function AlertFeed({ alerts, watchlist, onlyWatched, setOnlyWatch
   onEnableNotify: () => void;
 }) {
   const shown = onlyWatched ? alerts.filter((a) => matchesWatchlist(a, watchlist)) : alerts;
+  const shownMoves = onlyWatched && watchlist.length > 0 ? moves.filter((m) => watchlist.includes(m.symbol)) : moves;
   return (
     <section className="alerts">
       <header>
@@ -29,6 +31,24 @@ export default function AlertFeed({ alerts, watchlist, onlyWatched, setOnlyWatch
       </header>
       {notifyState === "default" && (
         <button className="link" onClick={onEnableNotify}>Bật thông báo trên máy</button>
+      )}
+      {shownMoves.length > 0 && (
+        <ul className="moves">
+          {shownMoves.slice(0, 5).map((m) => {
+            const pct = m.context.percent_change;
+            return (
+              <li key={m.id} style={{ borderLeftColor: pct !== null && pct < 0 ? "#ef4444" : "#22c55e" }}>
+                <div className="meta">
+                  <button className="sym" onClick={() => onSelect(m.symbol)}>{m.symbol}</button>
+                  <span className={pct !== null && pct < 0 ? "down" : "up"}>
+                    Biến động mạnh {pct === null ? "" : `${pct > 0 ? "+" : ""}${pct.toFixed(2)}%`}
+                  </span>
+                </div>
+                <p className="reason">{m.text}</p>
+              </li>
+            );
+          })}
+        </ul>
       )}
       {shown.length === 0 && <p className="muted">Chưa có tin mới. Tin CafeF được thu thập mỗi 15 phút.</p>}
       <ul>

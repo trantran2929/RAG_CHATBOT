@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-import { fetchHistory, summarizeNews, type HistoryRow } from "@/lib/api";
+import { explainMove, fetchHistory, summarizeNews, type HistoryRow } from "@/lib/api";
+import type { MoveExplanation } from "@/lib/live";
 import { formatBillion, type Tile } from "@/lib/mapLayout";
 
 function Sparkline({ rows }: { rows: HistoryRow[] }) {
@@ -23,9 +24,41 @@ function Sparkline({ rows }: { rows: HistoryRow[] }) {
   );
 }
 
-export default function TickerPanel({ tile, watched, onToggleWatch, onClose }: {
+function WhyMoved({ symbol, pushed }: { symbol: string; pushed: MoveExplanation | null }) {
+  const [move, setMove] = useState<MoveExplanation | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  useEffect(() => { setMove(null); setState("idle"); }, [symbol]);
+  const shown = move ?? pushed;
+  const ask = () => {
+    setState("loading");
+    explainMove(symbol)
+      .then((m) => { setMove(m); setState("idle"); })
+      .catch(() => setState("error"));
+  };
+  return (
+    <>
+      <h3>Vì sao biến động?</h3>
+      {shown && <div className="summary">{shown.text}</div>}
+      {shown && shown.news.length > 0 && (
+        <ul className="sources">
+          {shown.news.slice(0, 3).map((n, i) => (
+            <li key={i}><a href={n.url} target="_blank" rel="noreferrer">{n.title}</a></li>
+          ))}
+        </ul>
+      )}
+      {state === "error" && <p className="error">Không giải thích được lúc này.</p>}
+      <button className="link" onClick={ask} disabled={state === "loading"}>
+        {state === "loading" ? "Đang phân tích…" : shown ? "Phân tích lại" : `Hỏi vì sao ${symbol} tăng/giảm`}
+      </button>
+      <p className="muted small">Dựa trên diễn biến VN30, cùng ngành và tin CafeF; không phải khuyến nghị.</p>
+    </>
+  );
+}
+
+export default function TickerPanel({ tile, watched, pushedMove, onToggleWatch, onClose }: {
   tile: Tile;
   watched: boolean;
+  pushedMove: MoveExplanation | null;
   onToggleWatch: () => void;
   onClose: () => void;
 }) {
@@ -65,6 +98,7 @@ export default function TickerPanel({ tile, watched, onToggleWatch, onClose }: {
         · GTGD {formatBillion(tile.trading_value)}
       </p>
       <Sparkline rows={history} />
+      <WhyMoved symbol={tile.symbol} pushed={pushedMove} />
       <h3>Tin tức CafeF</h3>
       {error && <p className="error">Không tóm tắt được: {error}</p>}
       {!error && summary === null && <p className="muted">Chatbot đang đọc tin…</p>}
