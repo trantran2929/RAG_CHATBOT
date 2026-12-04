@@ -55,6 +55,7 @@ def is_trading_hours(now: Optional[datetime] = None) -> bool:
 def vn30_snapshot() -> Dict[str, Any]:
     """Raise VCIError/RuntimeError khi Vietcap lỗi hoặc trả rỗng."""
     from modules.api import vci_client
+    from modules.server.explain import sector_of
 
     symbols = vci_client.symbols_by_group("VN30")
     board = vci_client.live_board(symbols)
@@ -68,6 +69,7 @@ def vn30_snapshot() -> Dict[str, Any]:
         value = close * volume if close is not None and volume is not None else None
         items.append({
             "symbol": row.get("symbol"),
+            "sector": sector_of(str(row.get("symbol"))),
             "close": close,
             "reference": row.get("reference_price"),
             "percent_change": row.get("percent_change"),
