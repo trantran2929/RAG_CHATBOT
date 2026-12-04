@@ -28,7 +28,6 @@ timm
 unsloth
 langgraph
 underthesea
-vnstock==3.4.0
 IPython
 sentence_transformers
 flask

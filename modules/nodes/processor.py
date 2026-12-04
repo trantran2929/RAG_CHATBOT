@@ -7,7 +7,7 @@ from langdetect import detect, DetectorFactory
 from difflib import get_close_matches
 import pytz
 from datetime import timedelta, datetime
-from vnstock import Listing
+from modules.api import vci_client
 from unidecode import unidecode
 from modules.api.time_api import normalize_time_query
 from modules.utils.semantic_parser import semantic_parse_fallback
@@ -143,8 +143,7 @@ class Processor:
                 print(f"[Processor] Cannot load ticker cache {cache_path}: {e}")
 
         try:
-            listing = Listing(source="VCI")
-            df = listing.all_symbols()
+            df = vci_client.all_symbols()
 
             if df is None or df.empty:
                 raise ValueError("Listing all_symbols() empty")

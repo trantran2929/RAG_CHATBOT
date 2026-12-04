@@ -11,7 +11,7 @@ pipeline ML dự báo/tín hiệu giao dịch.
   xem `AGENT.md`. Tool `search_news` dùng các bước RAG trong `modules/nodes/`
   (embedder → vector_db → retriever RRF → reranker) với `GlobalState` (`modules/core/state.py`).
 - `modules/nodes/processor.py`: chuẩn hóa câu hỏi (dùng cho truy vấn tìm tin).
-- `modules/api/`: công cụ gọi dữ liệu ngoài (giá cổ phiếu qua vnstock, tin tức,
+- `modules/api/`: công cụ gọi dữ liệu ngoài (giá cổ phiếu qua API Vietcap trong `vci_client.py`, tin tức,
   dự báo, thời gian, thời tiết).
 - `modules/ingestion/`: crawl CafeF, tiền xử lý, nạp vào Qdrant (chạy trong Docker).
 - `modules/ML/`: SARIMAX, dataset/feature/backtest và các phase 1–4
