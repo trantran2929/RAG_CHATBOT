@@ -1441,6 +1441,42 @@ python -m modules.ML.run_train_cv_gate logistic --dataset models/phase2_v2/phase
     --output-dir models/phase2_v2_gate
 ```
 
+#### Bước 7 — Kết quả dataset v2 và thử target 5 phiên (2026-12-04)
+
+Dataset v2: 28/30 mã VN30, bỏ TCX và VPL vì thiếu lịch sử. Tổng 49.887 dòng, train 35.900 dòng.
+SHA256 `787c76811b2481452929ad42a7e55939ccaeee9457fbb96f89e3c5d44e72a98e`.
+
+Đã kiểm tra các phiên biến động trên 10% (BSR, MCH, LPB, GVR, VIB, SHB). Tất cả đều ≤ ±15,3%,
+nằm trong biên độ UPCOM/HNX lúc đó và rơi vào các đợt Covid 3/2020, thuế quan 4/2025.
+Không có dấu hiệu giá chưa điều chỉnh, nên giữ nguyên dữ liệu.
+
+Cổng train CV, target 1 phiên:
+
+| Model | Skill từng fold so với baseline theo mã | Trung bình | Kết quả |
+|---|---|---:|---|
+| XGBoost (all) | -3,39% / -0,41% / +1,35% / +1,91% | -0,13% | REJECTED |
+| Logistic (all) | -44,76% / +0,08% / +0,17% / +1,52% | -10,75% | REJECTED |
+
+Validation v2 tiếp tục khóa. Trân chọn thử **đúng một lần** với target 5 phiên. Đặc tả khóa trước:
+
+- Nhãn: `log(close[t+4] / close[t-1])`, ngưỡng 0,50% như cũ (35 bps phí + 15 bps đệm).
+- Cùng dataset v2: VN30, 2920 ngày, validation/final mỗi tập 250 phiên, split `market_dates`.
+- Embargo theo `label_end_date` của từng mã ở 2 chỗ:
+  - giữa các split: hàng có nhãn chạm sang split sau bị bỏ;
+  - trong mọi CV/OOF Pha 3–4.
+- Cùng cổng `TRAIN_CV_GATE` và cùng 2 model (XGBoost all, Logistic all), không đổi hyperparameter.
+- Nếu cả hai bị từ chối: dừng hướng tín hiệu giao dịch, ML chỉ để tham khảo. Không thử thêm target hay feature trên cùng dữ liệu.
+
+```bash
+python -m modules.ML.run_phase2_dataset --universe VN30 --lookback-days 2920 \
+    --validation-days 250 --final-test-days 250 --split-mode market_dates \
+    --target-horizon 5 --skip-short-history --output-dir models/phase2_v2_h5
+python -m modules.ML.run_train_cv_gate xgboost --dataset models/phase2_v2_h5/phase2_dataset.csv \
+    --output-dir models/phase2_v2_h5_gate
+python -m modules.ML.run_train_cv_gate logistic --dataset models/phase2_v2_h5/phase2_dataset.csv \
+    --output-dir models/phase2_v2_h5_gate
+```
+
 ### Pha 5 — Paper trading
 
 1. Chạy forward/paper test tối thiểu 2–3 tháng.

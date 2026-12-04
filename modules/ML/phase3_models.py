@@ -13,7 +13,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 
 LABELS = ("DOWN", "NO_TRADE", "UP")
-NON_FEATURE_COLUMNS = {"symbol", "date", "future_return", "target", "split"}
+NON_FEATURE_COLUMNS = {"symbol", "date", "future_return", "target", "split", "label_end_date"}
 
 
 def feature_columns(frame) -> list[str]:

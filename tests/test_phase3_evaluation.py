@@ -10,7 +10,7 @@ from modules.ML.phase3_evaluation import (
     baseline_comparison, expanding_date_folds, load_phase3_dataset, symbol_prior_probabilities,
     train_cv_gate,
 )
-from modules.ML.phase3_models import build_logistic
+from modules.ML.phase3_models import build_logistic, feature_columns
 
 
 class Phase3EvaluationTests(unittest.TestCase):
@@ -90,6 +90,17 @@ class Phase3EvaluationTests(unittest.TestCase):
         worse = baseline_comparison(train, evaluate, {"log_loss": 2.0})
         self.assertGreater(better["log_loss_skill_vs_symbol_prior"], 0)
         self.assertLess(worse["log_loss_skill_vs_symbol_prior"], 0)
+
+    def test_folds_embargo_rows_whose_label_ends_in_fold(self):
+        frame = self._frame().query("split == 'train'").reset_index(drop=True)
+        # Nhãn 5 phiên; một mã bị ngừng giao dịch nên nhãn kéo dài thêm 3 ngày.
+        frame["label_end_date"] = frame["date"] + pd.Timedelta(days=4)
+        frame.loc[25:27, "label_end_date"] += pd.Timedelta(days=3)
+        config = Phase3Config(cv_folds=2, min_train_dates=30)
+        for _, train_index, validation_index in expanding_date_folds(frame, config):
+            first_eval = frame.loc[validation_index, "date"].min()
+            self.assertLess(frame.loc[train_index, "label_end_date"].max(), first_eval)
+            self.assertNotIn("label_end_date", feature_columns(frame))
 
     def test_train_cv_gate_never_reads_validation_targets(self):
         frame = self._frame()

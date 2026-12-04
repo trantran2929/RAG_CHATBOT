@@ -19,6 +19,8 @@ class Phase2DatasetConfig:
     # "per_symbol_rows": N hàng cuối của từng mã (v1, giữ nguyên để tái lập hash cũ).
     # "market_dates": mốc cắt chung theo lịch phiên VNINDEX; dùng cho nhiều mã (v2).
     split_mode: str = "per_symbol_rows"
+    # Số phiên của nhãn; >1 thì hàng có nhãn vượt sang split sau bị bỏ (embargo).
+    target_horizon: int = 1
 
     def __post_init__(self) -> None:
         normalized = tuple(str(s).strip().upper() for s in self.symbols if str(s).strip())
@@ -37,6 +39,8 @@ class Phase2DatasetConfig:
             raise ValueError("chi phí và signal buffer không được âm")
         if self.split_mode not in ("per_symbol_rows", "market_dates"):
             raise ValueError("split_mode phải là per_symbol_rows hoặc market_dates")
+        if self.target_horizon < 1:
+            raise ValueError("target_horizon phải >= 1")
         if self.feature_version < 1:
             raise ValueError("feature_version phải >= 1")
 

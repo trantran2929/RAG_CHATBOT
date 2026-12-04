@@ -123,12 +123,17 @@ def build_market_features(stock_ohlcv: pd.DataFrame, market_ohlcv: pd.DataFrame)
     return market_known.loc[:, MARKET_FEATURE_COLUMNS].replace([np.inf, -np.inf], np.nan)
 
 
-def make_target(close: pd.Series, threshold: float) -> pd.DataFrame:
-    """Label return realized at t; callers must never include it as a feature."""
+def make_target(close: pd.Series, threshold: float, horizon: int = 1) -> pd.DataFrame:
+    """Label return từ close[t-1] tới close[t+horizon-1]; không bao giờ dùng làm feature.
+
+    horizon=1 giữ nguyên nhãn v1: log(close[t] / close[t-1]).
+    """
     if threshold < 0:
         raise ValueError("target threshold không được âm")
+    if horizon < 1:
+        raise ValueError("horizon phải >= 1")
     clean = pd.to_numeric(close, errors="coerce").astype("float64")
-    future_return = np.log(clean / clean.shift(1))
+    future_return = np.log(clean.shift(-(horizon - 1)) / clean.shift(1))
     label = pd.Series("NO_TRADE", index=clean.index, dtype="object")
     label.loc[future_return > threshold] = "UP"
     label.loc[future_return < -threshold] = "DOWN"
