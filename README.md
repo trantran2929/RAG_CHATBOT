@@ -196,5 +196,10 @@ Uses multiple data sources:
 ### ⚙️ Backend
 
 - Python  
-- LangGraph (Pipeline orchestration)  
+- LangGraph (Pipeline orchestration)
 
+## Kiến trúc Agent
+
+Chatbot mặc định chạy ở chế độ **agent**: LLM tự gọi các công cụ (tìm tin, giá cổ phiếu,
+dự báo ML, thời tiết, thời gian) thay cho router theo luật. Đặt `CHATBOT_MODE=pipeline`
+để quay lại luồng cũ. Chi tiết, cấu hình và cách bật tool-calling trên vLLM: xem [AGENT.md](AGENT.md).

@@ -8,15 +8,13 @@ import time
 # Thêm folder gốc vào path (để import modules.*)
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 
-from modules.core.graph import build_graph
-from modules.core.state import GlobalState
+from modules.agent.config import chatbot_mode
+from modules.agent.runner import answer as answer_query
 from modules.utils.services import redis_services
 
 # UI CONFIG
 st.set_page_config(page_title="Chatbot AI", layout="wide")
 st.title("🤖 Chatbot AI")
-
-graph = build_graph()
 
 # Session init
 if "chat_history" not in st.session_state:
@@ -28,6 +26,7 @@ if "session_id" not in st.session_state:
 with st.sidebar:
     st.subheader("⚙️ Tùy chọn")
     st.write(f"**Session ID:** `{st.session_state.session_id}`")
+    st.write(f"**Chế độ:** `{chatbot_mode()}`")
 
     if st.button("🗑️ Xóa lịch sử phiên hiện tại"):
         try:
@@ -95,6 +94,17 @@ def render_sources(sources):
             else:
                 st.markdown(f"- {meta}")
 
+def render_tool_calls(calls):
+    """Hiển thị các bước agent đã gọi công cụ."""
+    if not calls:
+        return
+    with st.expander(f"🛠️ Agent đã dùng {len(calls)} công cụ"):
+        for c in calls:
+            status = "✅" if c.get("ok") else "⚠️"
+            args = ", ".join(f"{k}={v!r}" for k, v in (c.get("args") or {}).items())
+            st.markdown(f"- {status} `{c.get('tool')}({args})` · {c.get('elapsed_sec', 0)}s")
+
+
 def display_history():
     """Render lịch sử hội thoại."""
     for msg in st.session_state.chat_history:
@@ -106,6 +116,7 @@ def display_history():
             st.markdown(content)
             if role == "assistant":
                 render_sources(msg.get("sources"))
+                render_tool_calls(msg.get("tool_calls"))
 
 display_history()
 
@@ -125,38 +136,29 @@ if user_input := st.chat_input("💬 Nhập tin nhắn của bạn..."):
         except:
             history_from_cache = []
 
-    state = GlobalState(
-        user_query=user_input,
-        session_id=st.session_state.session_id,
-        messages=[],
-        conversation_history=history_from_cache
-    )
-
     with st.chat_message("assistant"):
         with st.spinner("Đang tạo câu trả lời..."):
             try:
-                state = graph.invoke(state)
-                response = state.get("final_answer", "❌ Xin lỗi, không có câu trả lời.")
-
-                sources = []
-                if getattr(state, "retrieved_docs", None):
-                    for doc in state.retrieved_docs:
-                        sources.append({
-                            "title": doc.get("title", ""),
-                            "url": doc.get("url", ""),
-                            "time": doc.get("time", ""),
-                            "score": doc.get("score", None),
-                        })
+                result = answer_query(
+                    user_input,
+                    session_id=st.session_state.session_id,
+                    history=history_from_cache,
+                )
+                response = result.answer
+                sources = result.sources
 
                 assistant_msg = {"role": "assistant", "content": response}
                 if sources:
                     assistant_msg["sources"] = sources
+                if result.tool_calls:
+                    assistant_msg["tool_calls"] = result.tool_calls
 
                 st.session_state.chat_history.append(assistant_msg)
 
                 # Hiển thị output + nguồn
                 st.markdown(response)
                 render_sources(sources)
+                render_tool_calls(result.tool_calls)
 
                 # Lưu cache
                 try:
