@@ -30,6 +30,10 @@ def _get_existing_ids_from_qdrant(
     existing_ids: Set[str] = set()
     client = _get_qdrant_client()
     coll = collection_name or os.getenv("QDRANT_COLLECTION", "cafef_articles")
+    if not client.collection_exists(coll):
+        # Lần chạy đầu / vừa reindex: collection sẽ được tạo khi loader nạp services.
+        print(f"[Ingestion] Collection `{coll}` chưa tồn tại; coi như chưa có doc nào.")
+        return existing_ids
 
     offset = None
     fetched_total = 0

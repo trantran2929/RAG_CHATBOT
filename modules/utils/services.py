@@ -1,15 +1,13 @@
 from qdrant_client import QdrantClient
-from qdrant_client.http import models
-import redis
-from transformers import AutoTokenizer, AutoModel
 import torch
 from dotenv import load_dotenv
 from huggingface_hub import login
 import os
-from rank_bm25 import BM25Okapi
-from sentence_transformers import CrossEncoder
+from sentence_transformers import CrossEncoder, SentenceTransformer
 import numpy as np
 from langchain.chat_models import init_chat_model
+from modules.utils.redis_client import create_redis_client
+from modules.utils import qdrant_schema, sparse_encoder
 
 # Load biến môi trường
 load_dotenv()
@@ -24,39 +22,25 @@ torch._dynamo.config.suppress_errors = True
 
 
 class QdrantServices:
-    def __init__(self, collection_name="cafef_articles", vector_size=384):
+    """Chỉ giữ client; collection được tạo/kiểm tra sau khi biết chiều của model
+    embedding (xem cuối phần EmbedderServices)."""
+
+    def __init__(self, collection_name: str | None = None):
         host = os.getenv("QDRANT_HOST", "localhost")
         port = int(os.getenv("QDRANT_PORT", 6333))
         self.client = QdrantClient(host=host, port=port)
-        self.collection_name = collection_name
-
-        collections = [c.name for c in self.client.get_collections().collections]
-        if self.collection_name not in collections:
-            print(f"Tạo mới collection `{self.collection_name}`")
-            self.client.recreate_collection(
-                collection_name=self.collection_name,
-                vectors_config={
-                    "dense_vector": models.VectorParams(
-                        size=vector_size,
-                        distance=models.Distance.COSINE,
-                    )
-                },
-                sparse_vectors_config={
-                    "sparse_vector": models.SparseVectorParams()
-                }
-            )
-        else:
-            print(f"Collection `{self.collection_name}` đã tồn tại.")
+        self.collection_name = collection_name or qdrant_schema.collection_name()
 
 qdrant_services = QdrantServices()
 
 class RedisCacheServices:
     def __init__(self, db=0):
-        host = os.getenv("REDIS_HOST", "localhost")
-        port = int(os.getenv("REDIS_PORT", 6379))
-        self.client = redis.Redis(host=host, port=port, db=db, decode_responses=True)
+        self.client = create_redis_client(db=db)
 
 redis_services = RedisCacheServices()
+
+DEFAULT_LLM_MODEL = "Qwen/Qwen2.5-7B-Instruct-AWQ"
+
 
 class LLMServices:
     def __init__(
@@ -65,17 +49,18 @@ class LLMServices:
         model_name: str | None = None,
     ):
         """
-        Wrapper cho LLM (Llama 3 8B Instruct chạy qua vLLM trên server ckey).
+        Wrapper cho LLM chạy qua vLLM (API OpenAI-compatible).
 
         - base_url: URL OpenAI-compatible, mặc định = http://localhost:8000/v1
-                    (gọi qua SSH tunnel: ssh -p 2357 -L 8000:localhost:8000 root@n1.ckey.vn)
-        - model_name: tên model mà vLLM serve, mặc định: meta-llama/Meta-Llama-3-8B-Instruct
+                    (thường gọi qua SSH tunnel tới máy thuê GPU)
+        - model_name: tên model mà vLLM serve (LLM_MODEL_NAME),
+                      mặc định: Qwen/Qwen2.5-7B-Instruct-AWQ
         """
         # Đọc từ env trước, nếu không có thì dùng default
         self.base_url = (base_url or os.getenv("LLM_BASE_URL", "http://localhost:8000/v1")).rstrip("/")
         self.model_name = model_name or os.getenv(
             "LLM_MODEL_NAME",
-            "meta-llama/Meta-Llama-3-8B-Instruct",
+            DEFAULT_LLM_MODEL,
         )
 
         # vLLM không check thật api_key, nhưng OpenAI client bắt buộc có
@@ -123,95 +108,65 @@ class LLMServices:
 
 llm_services = LLMServices()
 
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-m3")
+EMBEDDING_MAX_LENGTH = int(os.getenv("EMBEDDING_MAX_LENGTH", "512"))
+RERANKER_MODEL = os.getenv("RERANKER_MODEL", "BAAI/bge-reranker-v2-m3")
+
+
+def _default_device() -> str:
+    return os.getenv("MODEL_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu")
+
+
 class EmbedderServices:
-    def __init__(
-            self, 
-            dense_model_name="sentence-transformers/all-MiniLM-L6-v2",
-            device=None,
-            auto_fit=True,
-            collection_name="cafef_articles",
-            max_docs=5000
-        ):
-        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        print("EmbedderServices device:", self.device)
-        self.dense_tokenizer = AutoTokenizer.from_pretrained(dense_model_name)
-        self.dense_model = AutoModel.from_pretrained(dense_model_name).to(self.device)
+    """Dense: bge-m3 (đa ngôn ngữ, hiểu tiếng Việt, 1024 chiều, đã chuẩn hoá L2).
+    Sparse: BM25 kiểu hash (sparse_encoder), Qdrant tự áp IDF."""
 
-        self.corpus_tokens = None
-        self.bm25 = None
-        self.vocab= {}
+    def __init__(self, dense_model_name: str = EMBEDDING_MODEL, device=None,
+                 max_length: int = EMBEDDING_MAX_LENGTH):
+        self.device = device or _default_device()
+        print(f"EmbedderServices: {dense_model_name} trên {self.device}")
+        self.dense_model = SentenceTransformer(dense_model_name, device=self.device)
+        self.dense_model.max_seq_length = max_length
+        if self.device == "cuda":
+            self.dense_model.half()
+        self.dim = self.dense_model.get_sentence_embedding_dimension()
 
-        if auto_fit:
-            self.auto_fit_bm25(collection_name, max_docs)
-
-    def fit_bm25(self,corpus):
-        self.corpus_tokens = [doc.split(" ")  for doc in corpus]
-        self.bm25 = BM25Okapi(self.corpus_tokens)
-        unique_tokens = sorted(set(token for doc in self.corpus_tokens for token in doc))
-        self.vocab = {token: idx for idx, token in enumerate(unique_tokens)}
-
-        print(f"[BM25] Fitted. Corpus size={len(corpus)}, Vocab size={len(self.vocab)}")
-
-    def auto_fit_bm25(self, collection_name, max_docs=5000):
-        try:
-            docs, _ = qdrant_services.client.scroll(
-                collection_name=collection_name,
-                limit=max_docs,
-                with_payload=True
-            )
-            corpus = []
-            for d in docs:
-                payload = d.payload or {}
-                text = payload.get("content") or payload.get("summary")
-                if text and len(text.split()) > 5:
-                    corpus.append(text)
-            if corpus:
-                self.fit_bm25(corpus)
-            else:
-                print("[BM25] Không tìm thấy dữ liệu để fit BM25")
-        except Exception as e:
-            print(f"[BM25] Lỗi auto_fit BM25: {e}")
-
-    def encode_dense(self, texts):
+    def encode_dense(self, texts, batch_size: int = 16):
         if isinstance(texts, str):
             texts = [texts]
-        inputs = self.dense_tokenizer(
-            texts, return_tensors="pt", truncation=True, padding=True
-        ).to(self.device)
-        with torch.no_grad():
-            outputs = self.dense_model(**inputs)
-        return outputs.last_hidden_state.mean(dim=1).cpu().numpy().tolist()
-        
-    def encode_sparse(self, texts):
-        if self.bm25 is None or not hasattr(self, "vocab") or len(self.vocab) == 0:
-            raise ValueError("BM25 chưa được fit")
-        
+        vecs = self.dense_model.encode(
+            list(texts),
+            batch_size=batch_size,
+            normalize_embeddings=True,
+            convert_to_numpy=True,
+            show_progress_bar=False,
+        )
+        return vecs.astype("float32").tolist()
+
+    def encode_sparse_docs(self, texts):
+        """Sparse vector cho doc khi ingest (trọng số TF kiểu BM25, index = hash token)."""
         if isinstance(texts, str):
             texts = [texts]
+        return [sparse_encoder.encode_doc(t) for t in texts]
 
-        results = []
-        for text in texts:
-            tokens = text.split(" ")
-            index_map = {}
-            for token in tokens:
-                if token in self.vocab:
-                    idx = self.vocab[token]
-                    val = self.bm25.idf.get(token, 0.0)
-                    if val > 0:
-                        index_map[idx] = index_map.get(idx, 0.0) + val
-            indices = sorted(list(index_map.keys()))
-            values = list(index_map.values())
-            results.append({"indices": indices, "values": values})
-        return results
-        
-embedder_services = EmbedderServices(auto_fit=True)
+    def encode_sparse_query(self, texts):
+        """Sparse vector cho query (trọng số 1.0; IDF do Qdrant tính)."""
+        if isinstance(texts, str):
+            texts = [texts]
+        return [sparse_encoder.encode_query(t) for t in texts]
+
+
+embedder_services = EmbedderServices()
+qdrant_schema.ensure_collection(
+    qdrant_services.client, qdrant_services.collection_name, embedder_services.dim
+)
 
 class RerankerServices:
-    def __init__(self, model_name="cross-encoder/ms-marco-MiniLM-L-6-v2", device=None):
+    def __init__(self, model_name=RERANKER_MODEL, device=None, max_length: int = 512):
         self.model_name = model_name
-        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        print("RerankerServices device:", self.device)
-        self.model = CrossEncoder(model_name, device=self.device)
+        self.device = device or _default_device()
+        print(f"RerankerServices: {model_name} trên {self.device}")
+        self.model = CrossEncoder(model_name, device=self.device, max_length=max_length)
 
     def rerank(self, query: str, docs: list):
         """

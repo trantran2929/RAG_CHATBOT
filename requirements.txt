@@ -25,7 +25,6 @@ huggingface-hub
 beautifulsoup4
 bitsandbytes
 timm
-rank_bm25
 unsloth
 langgraph
 underthesea
@@ -33,6 +32,9 @@ vnstock==3.4.0
 IPython
 sentence_transformers
 flask
+fastapi
+uvicorn[standard]
+httpx
 statsmodels
 unidecode
 langchain

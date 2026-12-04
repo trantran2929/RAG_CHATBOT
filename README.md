@@ -7,7 +7,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.10+-blue?style=flat-square"/>
-  <img src="https://img.shields.io/badge/LLM-Llama--3-orange?style=flat-square"/>
+  <img src="https://img.shields.io/badge/LLM-Qwen2.5-orange?style=flat-square"/>
   <img src="https://img.shields.io/badge/VectorDB-Qdrant-red?style=flat-square"/>
   <img src="https://img.shields.io/badge/RAG-Hybrid-green?style=flat-square"/>
   <img src="https://img.shields.io/badge/Status-Active-success?style=flat-square"/>
@@ -40,45 +40,23 @@ This project is an **AI Financial Assistant** designed to:
 ## 🧠 Kiến trúc hệ thống
 ```mermaid
 flowchart TD
-    A[User Query] --> B[Processor]
+    A[User Query] --> B[Agent - Qwen2.5 7B qua vLLM]
+    B -->|tool_calls| T
+    T --> B
+    B -->|câu trả lời| R[Response]
 
-    subgraph P[Processor internals]
-        B1[Normalize and correct query]
-        B2[Rule-based intent detection]
-        B3{Confidence sufficient?}
-        B4[LLM semantic fallback]
-        B5[Finalize processed result]
-
-        B1 --> B2
-        B2 --> B3
-        B3 -->|Yes| B5
-        B3 -->|No| B4
-        B4 --> B5
+    subgraph T[Tools]
+        T1[search_news: Embedder → Qdrant dense+sparse → RRF → Reranker]
+        T2[get_today_news: CafeF]
+        T3[giá / lịch sử / thị trường: vnstock]
+        T4[forecast_stock: mô hình ML]
+        T5[thời tiết, thời gian]
     end
-
-    B --> B1
-    B5 --> C[Router]
-
-    C -->|API| D[External APIs]
-    C -->|RAG| E[Embedder]
-
-    E --> F[Vector DB]
-    F --> G[Retriever]
-    G --> H[Reranker]
-    H --> I[Prompt Builder]
-    I --> J[LLM - Llama 3]
-
-    D --> K[Response]
-    J --> K
-    K --> L[Cache]
 ```
 
-`Processor` hoàn tất việc hiểu câu hỏi trước khi chuyển sang `Router`: chuẩn hóa
-văn bản, sửa lỗi miền tài chính, nhận diện intent/ticker/thời gian bằng rule và
-chỉ dùng LLM semantic fallback nội bộ khi độ tin cậy thấp. Semantic fallback
-không phải là một node độc lập trong pipeline. `Router` chỉ dựa trên kết quả đã
-xử lý để chọn nhánh API hoặc RAG.
-      
+LLM tự quyết định gọi công cụ nào, gọi mấy lần, rồi tổng hợp câu trả lời. Pipeline
+cố định cũ (processor → router theo luật → prompt builder) đã được bỏ. Chi tiết: [AGENT.md](AGENT.md).
+
 ## 🔥 Key Features
 
 ### 🧠 1. Semantic Understanding & Intent Detection
@@ -95,10 +73,13 @@ xử lý để chọn nhánh API hoặc RAG.
 
 Combines multiple retrieval techniques:
 
-- Dense Embeddings (Semantic Search)
-- BM25 (Keyword Search)
+- Dense Embeddings (Semantic Search) — `BAAI/bge-m3`, đa ngôn ngữ, hiểu tiếng Việt
+- BM25 (Keyword Search) — sparse vector hash token, Qdrant tự tính IDF
 - Reciprocal Rank Fusion (RRF)
-- Cross-Encoder Reranking
+- Cross-Encoder Reranking — `BAAI/bge-reranker-v2-m3`
+
+Đổi model embedding (biến `EMBEDDING_MODEL`) thì phải tạo lại collection:
+`python -m modules.ingestion.reindex --yes` (tự sao lưu và embed lại dữ liệu đang có).
 
 👉 This hybrid approach significantly improves retrieval accuracy compared to using a single retrieval method.
 
@@ -118,7 +99,7 @@ Combines multiple retrieval techniques:
 
 ### 🤖 4. LLM Integration
 
-- Model: **Llama-3 8B Instruct (vLLM)**
+- Model: **Qwen2.5-7B-Instruct-AWQ (vLLM, tool-calling)**, đổi bằng biến `LLM_MODEL_NAME`
 - Generates responses grounded in retrieved context
 - Produces answers that are:
   - Natural
@@ -164,10 +145,10 @@ Uses multiple data sources:
 
 ### 🤖 AI / NLP
 
-- Sentence Transformers  
-- BM25 (rank_bm25)  
-- Cross-Encoder (reranking)  
-- Llama-3 (vLLM)  
+- Sentence Transformers (bge-m3)  
+- BM25 sparse vector (Qdrant IDF)  
+- Cross-Encoder bge-reranker-v2-m3 (reranking)  
+- Qwen2.5-7B-Instruct-AWQ (vLLM)  
 
 ---
 
@@ -196,10 +177,32 @@ Uses multiple data sources:
 ### ⚙️ Backend
 
 - Python  
-- LangGraph (Pipeline orchestration)
+- LangGraph (vòng lặp agent tool-calling)
 
 ## Kiến trúc Agent
 
-Chatbot mặc định chạy ở chế độ **agent**: LLM tự gọi các công cụ (tìm tin, giá cổ phiếu,
-dự báo ML, thời tiết, thời gian) thay cho router theo luật. Đặt `CHATBOT_MODE=pipeline`
-để quay lại luồng cũ. Chi tiết, cấu hình và cách bật tool-calling trên vLLM: xem [AGENT.md](AGENT.md).
+Chatbot chạy bằng **agent**: LLM tự gọi các công cụ (tìm tin, giá cổ phiếu,
+dự báo ML, thời tiết, thời gian). Chi tiết, cấu hình và cách bật tool-calling trên vLLM: xem [AGENT.md](AGENT.md).
+
+## Backend HTTP API
+
+Backend FastAPI cho frontend (vd. Next.js trên Vercel):
+
+```bash
+uvicorn modules.server.app:app --host 0.0.0.0 --port 8080
+# tài liệu tương tác: http://localhost:8080/docs
+```
+
+| Endpoint | Mô tả |
+|---|---|
+| `GET /health` | Kiểm tra server |
+| `POST /chat` | `{message, session_id?, history?}` → `{session_id, answer, mode, sources, tool_calls}`; lịch sử lưu trong Redis theo `session_id` |
+| `DELETE /chat/{session_id}` | Xoá lịch sử phiên |
+| `GET /stocks/{symbol}/quote` | Giá hiện tại (JSON) |
+| `GET /stocks/{symbol}/history?days=30` | Lịch sử giá |
+| `GET /stocks/{symbol}/forecast` | Dự báo phiên kế tiếp từ mô hình ML |
+| `GET /market/indices?codes=VNINDEX,VN30,HNX,UPCOM` | Các chỉ số thị trường |
+
+Cấu hình: `CORS_ORIGINS` (thêm domain Vercel), `API_KEY` (bắt buộc header `X-API-Key`).
+Vercel chỉ host frontend; backend này cùng Qdrant, Redis, model embedding và vLLM chạy trên
+máy riêng (VPS/GPU) và cần URL HTTPS công khai để frontend gọi tới.
