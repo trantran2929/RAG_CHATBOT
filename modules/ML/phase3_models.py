@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Sequence
 
+from pandas.api.types import is_numeric_dtype
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -20,7 +21,8 @@ def feature_columns(frame) -> list[str]:
 
 
 def _preprocessor(frame, columns: Sequence[str]) -> ColumnTransformer:
-    categorical = [column for column in columns if str(frame[column].dtype) in {"object", "string"}]
+    # pandas 3 đọc chuỗi thành dtype "str"; dựa vào kiểu số thay vì tên dtype.
+    categorical = [column for column in columns if not is_numeric_dtype(frame[column])]
     numeric = [column for column in columns if column not in categorical]
     return ColumnTransformer(
         transformers=[

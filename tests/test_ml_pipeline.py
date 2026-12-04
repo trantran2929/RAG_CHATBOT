@@ -9,6 +9,7 @@ from modules.ML.pipeline import (
     MODEL_SCHEMA_VERSION,
     _build_exog_row_for_forecast,
     _fit_autoreg_returns,
+    _holdout_metrics,
     _model_is_stale,
     is_vn_holiday,
     signal_from_return,
@@ -43,6 +44,23 @@ class MLPipelineTests(unittest.TestCase):
         self.assertEqual(len(result["returns"]), 3)
         self.assertGreater(result["sigma"], 0)
         self.assertGreaterEqual(result["lags"], 1)
+
+    def test_holdout_reports_zero_forecast_baseline(self):
+        idx = pd.bdate_range("2026-01-01", periods=60)
+        rng = np.random.default_rng(0)
+        returns = rng.normal(0, 0.01, 60)
+        returns[-3:] = 0.0  # phiên đứng giá
+        prices = pd.Series(50_000 * np.exp(np.cumsum(returns)), index=idx)
+        with patch.dict("os.environ", {"SARIMAX_MAX_P": "1", "SARIMAX_MAX_Q": "1"}):
+            metrics = _holdout_metrics(prices, test_size=10)
+        actual = np.log(prices / prices.shift(1)).dropna().to_numpy()[-metrics["test_size"]:]
+        self.assertAlmostEqual(metrics["zero_forecast_rmse"], float(np.sqrt(np.mean(actual ** 2))))
+        self.assertAlmostEqual(
+            metrics["rmse_skill_vs_zero"], 1.0 - metrics["rmse"] / metrics["zero_forecast_rmse"]
+        )
+        # 3 phiên đứng giá bị loại: accuracy được tính trên đúng 7 phiên có biến động.
+        nonzero_hits = metrics["nonzero_directional_accuracy"] * 7
+        self.assertAlmostEqual(nonzero_hits, round(nonzero_hits))
 
     def test_fixed_vietnam_holiday_fallback(self):
         self.assertTrue(is_vn_holiday(dt.date(2026, 9, 2)))

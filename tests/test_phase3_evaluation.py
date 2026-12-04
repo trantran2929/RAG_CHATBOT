@@ -6,7 +6,10 @@ import numpy as np
 import pandas as pd
 
 from modules.ML.phase3_config import Phase3Config
-from modules.ML.phase3_evaluation import expanding_date_folds, load_phase3_dataset
+from modules.ML.phase3_evaluation import (
+    baseline_comparison, expanding_date_folds, load_phase3_dataset, symbol_prior_probabilities,
+)
+from modules.ML.phase3_models import build_logistic
 
 
 class Phase3EvaluationTests(unittest.TestCase):
@@ -47,6 +50,45 @@ class Phase3EvaluationTests(unittest.TestCase):
         self.assertEqual(len(folds), 2)
         for _, train_index, validation_index in folds:
             self.assertLess(frame.loc[train_index, "date"].max(), frame.loc[validation_index, "date"].min())
+
+    def test_csv_loaded_string_regime_is_one_hot_not_imputed_as_number(self):
+        # pandas 3 đọc chuỗi từ CSV thành dtype "str"; preprocessor phải coi là categorical.
+        frame = self._frame()
+        frame.loc[::2, "market_regime"] = "BEAR"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "dataset.csv"
+            frame.to_csv(path, index=False)
+            loaded = load_phase3_dataset(path)
+        train = loaded[loaded["split"].eq("train")]
+        model = build_logistic(train, ["ret_1", "market_regime"], c=1.0, random_state=0)
+        model.fit(train[["ret_1", "market_regime"]], train["target"])
+        names = list(model.named_steps["preprocess"].get_feature_names_out())
+        self.assertIn("categorical__market_regime_BEAR", names)
+
+    def test_symbol_prior_uses_only_train_frequencies_per_symbol(self):
+        train = pd.DataFrame({
+            "symbol": ["AAA"] * 4 + ["BBB"] * 4,
+            "target": ["UP", "UP", "UP", "DOWN", "NO_TRADE", "NO_TRADE", "NO_TRADE", "UP"],
+        })
+        evaluate = pd.DataFrame({"symbol": ["AAA", "BBB", "CCC"], "target": ["DOWN", "DOWN", "DOWN"]})
+        probabilities = symbol_prior_probabilities(train, evaluate)
+        np.testing.assert_allclose(probabilities.sum(axis=1), 1.0)
+        # Thứ tự LABELS = DOWN, NO_TRADE, UP; Laplace smoothing +1.
+        np.testing.assert_allclose(probabilities[0], [2 / 7, 1 / 7, 4 / 7])
+        np.testing.assert_allclose(probabilities[1], [1 / 7, 4 / 7, 2 / 7])
+        # Mã chưa có trong train dùng tần suất toàn bộ train.
+        np.testing.assert_allclose(probabilities[2], [2 / 11, 4 / 11, 5 / 11])
+        # Target của tập đánh giá không ảnh hưởng baseline.
+        evaluate["target"] = "UP"
+        np.testing.assert_allclose(symbol_prior_probabilities(train, evaluate), probabilities)
+
+    def test_baseline_skill_sign(self):
+        train = pd.DataFrame({"symbol": ["AAA"] * 6, "target": ["UP", "DOWN", "NO_TRADE"] * 2})
+        evaluate = pd.DataFrame({"symbol": ["AAA"] * 3, "target": ["UP", "DOWN", "NO_TRADE"]})
+        better = baseline_comparison(train, evaluate, {"log_loss": 0.5})
+        worse = baseline_comparison(train, evaluate, {"log_loss": 2.0})
+        self.assertGreater(better["log_loss_skill_vs_symbol_prior"], 0)
+        self.assertLess(worse["log_loss_skill_vs_symbol_prior"], 0)
 
 
 if __name__ == "__main__":

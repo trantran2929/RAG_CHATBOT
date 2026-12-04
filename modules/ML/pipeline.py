@@ -84,7 +84,8 @@ def _fit_autoreg_returns(prices: pd.Series, steps: int = 1) -> Dict:
     if len(returns) < 12:
         raise ValueError("Không đủ dữ liệu để huấn luyện AutoReg.")
     lags = min(5, max(1, len(returns) // 8))
-    fit = AutoReg(returns, lags=lags, old_names=False, trend="ct").fit()
+    # statsmodels 0.15 đã bỏ tham số old_names; tên tham số mới là mặc định.
+    fit = AutoReg(returns, lags=lags, trend="ct").fit()
     pred = np.asarray(fit.predict(len(returns), len(returns) + steps - 1), dtype=float)
     sigma = float(np.std(fit.resid, ddof=1)) if len(fit.resid) > 1 else 0.0
     return {"returns": pred, "sigma": sigma, "fit": fit, "lags": lags}
@@ -182,10 +183,19 @@ def _holdout_metrics(
             "test_size": 0,
             "method": "expanding_window_sarimax",
         }
+    zero_rmse = _rmse(actual_arr, np.zeros_like(actual_arr))
+    moved = actual_arr != 0.0
     return {
         "rmse": _rmse(actual_arr, pred_arr),
         "mae": _mae(actual_arr, pred_arr),
         "directional_accuracy": float(np.mean(np.sign(pred_arr) == np.sign(actual_arr))),
+        # Baseline: dự báo return = 0 (giá không đổi). skill > 0 mới là tốt hơn baseline.
+        "zero_forecast_rmse": zero_rmse,
+        "rmse_skill_vs_zero": float(1.0 - _rmse(actual_arr, pred_arr) / zero_rmse) if zero_rmse > 0 else float("nan"),
+        # Phiên đứng giá (return = 0, rất phổ biến do bước giá) làm méo directional_accuracy; báo thêm bản loại bỏ.
+        "nonzero_directional_accuracy": (
+            float(np.mean(np.sign(pred_arr[moved]) == np.sign(actual_arr[moved]))) if moved.any() else float("nan")
+        ),
         "test_size": int(len(actual_arr)),
         "method": "expanding_window_sarimax_exog" if X_raw is not None and not X_raw.empty
         else "expanding_window_sarimax_price_only",

@@ -84,6 +84,35 @@ def classification_metrics(actual, predicted, probabilities):
     }
 
 
+def symbol_prior_probabilities(train: pd.DataFrame, evaluate: pd.DataFrame, smoothing: float = 1.0):
+    """Baseline không dùng feature: tần suất nhãn của từng mã trong train (Laplace smoothing).
+
+    Chỉ đọc target của ``train``; mã chưa có trong train dùng tần suất toàn bộ train.
+    """
+    counts = (
+        train.groupby("symbol")["target"].value_counts().unstack(fill_value=0)
+        .reindex(columns=list(LABELS), fill_value=0)
+    )
+    pooled = train["target"].value_counts().reindex(list(LABELS), fill_value=0)
+    pooled = (pooled + smoothing) / (pooled.sum() + smoothing * len(LABELS))
+    priors = (counts + smoothing).div(counts.sum(axis=1) + smoothing * len(LABELS), axis=0)
+    rows = priors.reindex(evaluate["symbol"].to_numpy())
+    rows = rows.fillna(pooled)
+    return rows.to_numpy(dtype=float)
+
+
+def baseline_comparison(train, evaluate, model_metrics):
+    """So model với baseline tần suất nhãn theo mã; skill > 0 nghĩa là tốt hơn baseline."""
+    probabilities = symbol_prior_probabilities(train, evaluate)
+    predicted = np.asarray(LABELS)[probabilities.argmax(axis=1)]
+    prior = classification_metrics(evaluate["target"], predicted, probabilities)
+    return {
+        "symbol_prior_log_loss": prior["log_loss"],
+        "symbol_prior_balanced_accuracy": prior["balanced_accuracy"],
+        "log_loss_skill_vs_symbol_prior": float(1.0 - model_metrics["log_loss"] / prior["log_loss"]),
+    }
+
+
 def evaluate_phase3(dataset_path: Path, output_dir: Path, model_name: str, config=None):
     config = config or Phase3Config()
     data = load_phase3_dataset(dataset_path)
@@ -96,13 +125,14 @@ def evaluate_phase3(dataset_path: Path, output_dir: Path, model_name: str, confi
         _, predicted, probabilities = _fit_predict(
             model_name, fold_train, fold_validation, columns, config
         )
-        folds.append({"fold": fold, **classification_metrics(
-            fold_validation["target"], predicted, probabilities
-        )})
+        metrics = classification_metrics(fold_validation["target"], predicted, probabilities)
+        metrics.update(baseline_comparison(fold_train, fold_validation, metrics))
+        folds.append({"fold": fold, **metrics})
     model, predicted, probabilities = _fit_predict(model_name, train, validation, columns, config)
     validation_metrics = classification_metrics(validation["target"], predicted, probabilities)
     majority = train["target"].mode().iloc[0]
     validation_metrics["majority_accuracy"] = float((validation["target"] == majority).mean())
+    validation_metrics.update(baseline_comparison(train, validation, validation_metrics))
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
     predictions = validation[["symbol", "date", "target"]].copy()
@@ -123,4 +153,7 @@ def evaluate_phase3(dataset_path: Path, output_dir: Path, model_name: str, confi
     return payload, model
 
 
-__all__ = ["load_phase3_dataset", "expanding_date_folds", "evaluate_phase3"]
+__all__ = [
+    "load_phase3_dataset", "expanding_date_folds", "symbol_prior_probabilities",
+    "baseline_comparison", "evaluate_phase3",
+]
