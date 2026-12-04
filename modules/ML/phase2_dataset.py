@@ -99,6 +99,22 @@ def assign_market_date_split(index: pd.Index, cutoffs, config: Phase2DatasetConf
     return split
 
 
+def drop_label_overlap(dataset: pd.DataFrame, cutoffs) -> pd.DataFrame:
+    """Embargo: bỏ hàng mà ngày cuối của cửa sổ nhãn rơi vào split khác split của hàng.
+
+    Cần cột ``label_end_date`` (ngày close[t+horizon-1] của chính mã đó).
+    """
+    validation_start, final_start = cutoffs
+
+    def split_of(dates):
+        dates = pd.DatetimeIndex(dates)
+        return np.where(dates >= final_start, "final_test",
+                        np.where(dates >= validation_start, "validation", "train"))
+
+    end_split = split_of(dataset["label_end_date"])
+    return dataset.loc[end_split == dataset["split"].to_numpy()]
+
+
 def build_symbol_dataset(
     symbol: str,
     stock_ohlcv: pd.DataFrame,
@@ -111,7 +127,10 @@ def build_symbol_dataset(
     stock = clean_ohlcv(stock_ohlcv, f"{symbol}_ohlcv")
     stock_features = build_stock_features(stock)
     market_features = build_market_features(stock, market_ohlcv)
-    target = make_target(stock["close"], config.target_threshold)
+    if config.target_horizon > 1 and config.split_mode != "market_dates":
+        raise ValueError("target_horizon > 1 chỉ hỗ trợ split_mode=market_dates (cần embargo theo ngày)")
+    target = make_target(stock["close"], config.target_threshold, config.target_horizon)
+    target["label_end_date"] = pd.Series(stock.index, index=stock.index).shift(-(config.target_horizon - 1))
     dataset = stock_features.join(market_features).join(target)
     dataset.insert(0, "symbol", str(symbol).strip().upper())
     dataset.insert(1, "date", dataset.index)
@@ -131,6 +150,11 @@ def build_symbol_dataset(
     else:
         # Re-assign after warm-up so every symbol retains exactly 125/125 reserved rows.
         dataset["split"] = assign_time_split(dataset.index, config)
+    if config.target_horizon > 1:
+        dataset = drop_label_overlap(dataset, split_cutoffs)
+        # Giữ label_end_date để CV/OOF ở Pha 3–4 tự embargo theo phiên của từng mã.
+    else:
+        dataset = dataset.drop(columns=["label_end_date"])  # giữ nguyên schema/hash v1
     if not include_final_targets:
         final_mask = dataset["split"].eq("final_test")
         dataset.loc[final_mask, ["future_return", "target"]] = [np.nan, pd.NA]
@@ -246,6 +270,6 @@ def build_phase2_dataset(
 
 __all__ = [
     "audit_ohlcv", "assign_time_split", "market_split_cutoffs", "assign_market_date_split",
-    "build_symbol_dataset",
+    "drop_label_overlap", "build_symbol_dataset",
     "build_phase2_dataset",
 ]

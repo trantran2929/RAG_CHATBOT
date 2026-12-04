@@ -15,7 +15,7 @@ from modules.ML.phase3_models import LABELS, build_logistic, build_xgboost, feat
 
 
 def load_phase3_dataset(path: Path) -> pd.DataFrame:
-    frame = pd.read_csv(path)
+    frame = pd.read_csv(path, low_memory=False)
     required = {"symbol", "date", "target", "split"}
     missing = required - set(frame.columns)
     if missing:
@@ -45,7 +45,11 @@ def expanding_date_folds(train: pd.DataFrame, config: Phase3Config):
     blocks = np.array_split(dates[config.min_train_dates:], config.cv_folds)
     for fold, validation_dates in enumerate(blocks, start=1):
         cutoff = validation_dates[0]
-        train_index = train.index[train["date"] < cutoff]
+        keep = train["date"] < cutoff
+        if "label_end_date" in train.columns:
+            # Embargo cho nhãn nhiều phiên: cả cửa sổ nhãn phải kết thúc trước fold đánh giá.
+            keep &= pd.to_datetime(train["label_end_date"]) < cutoff
+        train_index = train.index[keep]
         validation_index = train.index[train["date"].isin(validation_dates)]
         yield fold, train_index, validation_index
 

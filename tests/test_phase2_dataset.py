@@ -147,6 +147,39 @@ class Phase2DatasetTests(unittest.TestCase):
         self.assertEqual(metadata["universe"], "TEST")
         self.assertEqual((dataset["symbol"].eq("HPG") & dataset["split"].eq("final_test")).sum(), 115)
 
+    def test_multi_session_target_and_embargo_between_splits(self):
+        close = pd.Series([100.0, 101.0, 102.0, 103.0, 104.0])
+        target = make_target(close, 0.005, horizon=3)
+        # Hàng t=1: close[t-1]=100 → close[t+2]=103.
+        self.assertAlmostEqual(target.loc[1, "future_return"], np.log(103.0 / 100.0))
+        self.assertTrue(target.loc[3:, "future_return"].isna().all())
+        pd.testing.assert_frame_equal(make_target(close, 0.005), make_target(close, 0.005, horizon=1))
+
+        config = Phase2DatasetConfig(
+            symbols=("FPT",), lookback_days=520, validation_days=125, final_test_days=125,
+            min_train_rows=60, split_mode="market_dates", target_horizon=5,
+        )
+        market = _ohlcv()
+        frame = build_symbol_dataset("FPT", _ohlcv(), market, config, include_final_targets=True)
+        dates = list(market.index)
+        position = {d: i for i, d in enumerate(dates)}
+        for _, row in frame.iterrows():
+            end = dates[position[row["date"]] + 4]
+            end_split = "final_test" if end >= dates[-125] else "validation" if end >= dates[-250] else "train"
+            self.assertEqual(end_split, row["split"])
+        self.assertIn("label_end_date", frame.columns)
+        # Mỗi ranh giới bỏ đúng 4 hàng; 4 hàng cuối không có nhãn.
+        self.assertEqual((frame["split"] == "validation").sum(), 125 - 4)
+        self.assertEqual((frame["split"] == "final_test").sum(), 125 - 4)
+
+    def test_multi_session_target_requires_market_date_split(self):
+        config = Phase2DatasetConfig(
+            symbols=("FPT",), lookback_days=520, validation_days=125, final_test_days=125,
+            min_train_rows=60, target_horizon=5,
+        )
+        with self.assertRaises(ValueError):
+            build_symbol_dataset("FPT", _ohlcv(), _ohlcv(), config)
+
 
 if __name__ == "__main__":
     unittest.main()

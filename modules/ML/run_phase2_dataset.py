@@ -35,6 +35,7 @@ def main() -> None:
     parser.add_argument("--final-test-days", type=int, default=125)
     parser.add_argument("--split-mode", choices=("per_symbol_rows", "market_dates"),
                         default="per_symbol_rows")
+    parser.add_argument("--target-horizon", type=int, default=1)
     parser.add_argument("--skip-short-history", action="store_true")
     parser.add_argument("--output-dir", default="models/phase2")
     args = parser.parse_args()
@@ -45,7 +46,7 @@ def main() -> None:
     config = Phase2DatasetConfig(
         symbols=symbols, lookback_days=args.lookback_days,
         validation_days=args.validation_days, final_test_days=args.final_test_days,
-        split_mode=args.split_mode,
+        split_mode=args.split_mode, target_horizon=args.target_horizon,
     )
     extra = {}
     if args.universe:
