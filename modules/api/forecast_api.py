@@ -138,6 +138,21 @@ def _format_next_session_brief(sym: str, pack: Dict[str, Any]) -> str:
     return ""
 
 
+_DIRECTION_LABELS = {
+    "BUY": "tăng",
+    "SELL": "giảm",
+}
+
+
+def _forecast_direction_line(signal: str) -> str:
+    """Hướng dự báo sau ngưỡng chi phí. Nghiên cứu Pha 1–4 không tìm thấy lợi
+    thế giao dịch, nên không hiển thị như tín hiệu BUY/SELL."""
+    label = _DIRECTION_LABELS.get(signal)
+    if label is None:
+        return "Hướng dự báo: chưa rõ (biên dự báo nhỏ hơn chi phí giao dịch)."
+    return f"Hướng dự báo: **{label}** (vượt ngưỡng chi phí, không phải tín hiệu mua/bán)."
+
+
 def _format_next_session_verbose(sym: str, pack: Dict[str, Any]) -> str:
     """
     Helper: mô tả CHI TIẾT cho phiên giao dịch kế tiếp (AM/PM).
@@ -172,7 +187,7 @@ def _format_next_session_verbose(sym: str, pack: Dict[str, Any]) -> str:
                 f"- Giá đóng cửa dự kiến khoảng {px_mean:,.2f} VNĐ "
                 f"(dải {px_lo:,.2f} ~ {px_hi:,.2f}).",
                 f"- Dự kiến {direction} khoảng {gap_pct:+.2f}%.",
-                f"- Tín hiệu sau ngưỡng chi phí: **{signal}**.",
+                f"- {_forecast_direction_line(signal)}",
                 f"- Mức độ tự tin mô hình: {conf}.",
                 *([model_note] if model_note else []),
                 "\n",
@@ -231,7 +246,7 @@ def _format_next_session_verbose(sym: str, pack: Dict[str, Any]) -> str:
             f"(dải {px_lo:,.2f} ~ {px_hi:,.2f}).",
             f"- Xu hướng khả năng {close_dir} khoảng {close_return_pct:+.2f}%",
             "  so với giá đóng cửa gần nhất.",
-            f"- Tín hiệu sau ngưỡng chi phí: **{signal}**.",
+            f"- {_forecast_direction_line(signal)}",
             f"- Mức tự tin mô hình: {conf}.",
             "\n ⚠️ Đây chỉ là mô phỏng thống kê, KHÔNG phải khuyến nghị mua/bán."
         ]

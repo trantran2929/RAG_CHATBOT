@@ -33,7 +33,7 @@ class ForecastApiTests(unittest.TestCase):
         self.assertIn("chưa chắc chắn", text)
         self.assertIn("model học tới phiên 2026-07-21", text)
 
-    def test_next_close_pack_displays_cost_adjusted_signal(self):
+    def test_next_close_pack_displays_forecast_direction(self):
         pack = {
             "mode": "next_session",
             "next_session": "AM",
@@ -46,7 +46,20 @@ class ForecastApiTests(unittest.TestCase):
         }
         text = _format_next_session_verbose("FPT", pack)
         self.assertIn("Giá đóng cửa", text)
-        self.assertIn("**BUY**", text)
+        self.assertIn("Hướng dự báo: **tăng**", text)
+        self.assertNotIn("BUY", text)
+        self.assertNotIn("Tín hiệu", text)
+
+    def test_no_trade_shows_unclear_direction(self):
+        pack = {
+            "mode": "out_of_session",
+            "target_day": "2026-07-27",
+            "bands": {"NEXT_CLOSE": {"px_mean": 68000, "px_lo": 66000, "px_hi": 70000}},
+            "trade_signal": "NO_TRADE",
+        }
+        text = _format_next_session_verbose("FPT", pack)
+        self.assertIn("Hướng dự báo: chưa rõ", text)
+        self.assertNotIn("NO_TRADE", text)
 
     def test_missing_band_does_not_crash(self):
         pack = {"mode": "next_session", "next_session": "AM"}

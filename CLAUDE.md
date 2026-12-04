@@ -19,6 +19,7 @@ pipeline ML dự báo/tín hiệu giao dịch.
   Kết quả và config đã khóa nằm ở `models/`.
 - `ui/app.py`: giao diện Streamlit (`python main.py`).
 - `modules/server/app.py`: backend FastAPI cho frontend (`uvicorn modules.server.app:app`).
+- `web/`: frontend Next.js + react-three-fiber (bản đồ VN30 3D), xem `web/README.md`.
 - Hạ tầng: `docker compose up -d` (Redis, Qdrant, ingestion).
 
 ## Lệnh thường dùng

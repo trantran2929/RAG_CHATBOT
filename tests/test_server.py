@@ -129,6 +129,35 @@ class ServerTests(unittest.TestCase):
             r = self.client.get("/market/indices?codes=VNINDEX,VN30")
         self.assertEqual([i["ticker"] for i in r.json()["indices"]], ["VNINDEX", "VN30"])
 
+    def test_market_vn30_returns_board_with_trading_value_and_caches(self):
+        import pandas as pd
+        from modules.api import vci_client
+
+        board = pd.DataFrame([{
+            "symbol": "FPT", "close_price": 100.0, "reference_price": 98.0,
+            "percent_change": np.float64(2.0408), "total_trades": 1000.0,
+            "trading_date": pd.Timestamp("2026-12-04"),
+        }])
+        server._VN30_CACHE.update(at=0.0, data=None)
+        with patch.object(vci_client, "symbols_by_group", return_value=["FPT"]) as group, \
+                patch.object(vci_client, "price_board", return_value=board):
+            first = self.client.get("/market/vn30").json()
+            second = self.client.get("/market/vn30").json()
+        item = first["items"][0]
+        self.assertEqual(item["symbol"], "FPT")
+        self.assertEqual(item["trading_value"], 100000.0)
+        self.assertEqual(item["trading_date"], "2026-12-04T00:00:00")
+        self.assertEqual(first, second)
+        self.assertEqual(group.call_count, 1)
+
+    def test_market_vn30_upstream_error_becomes_502(self):
+        from modules.api import vci_client
+
+        server._VN30_CACHE.update(at=0.0, data=None)
+        with patch.object(vci_client, "symbols_by_group", side_effect=vci_client.VCIError("down")):
+            r = self.client.get("/market/vn30")
+        self.assertEqual(r.status_code, 502)
+
 
 if __name__ == "__main__":
     unittest.main()

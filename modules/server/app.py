@@ -234,3 +234,48 @@ def stock_forecast(symbol: str) -> Dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"Không dự báo được {sym}: {exc}")
     return {"symbol": sym, "text": text}
+
+
+_VN30_CACHE: Dict[str, Any] = {"at": 0.0, "data": None}
+VN30_CACHE_SEC = int(os.getenv("VN30_CACHE_SEC", "60"))
+
+
+@app.get("/market/vn30", dependencies=protected)
+def market_vn30() -> Dict[str, Any]:
+    """Toàn bộ rổ VN30 trong một lần gọi, cho bản đồ 3D.
+
+    Mỗi mã: giá đóng cửa, giá tham chiếu, % thay đổi, khối lượng và giá trị giao dịch
+    (giá × khối lượng, VNĐ). Cache trong bộ nhớ VN30_CACHE_SEC giây vì Vietcap chậm.
+    """
+    import time
+
+    from modules.api import vci_client
+
+    now = time.monotonic()
+    cached = _VN30_CACHE["data"]
+    if cached is not None and now - _VN30_CACHE["at"] < VN30_CACHE_SEC:
+        return cached
+
+    try:
+        symbols = vci_client.symbols_by_group("VN30")
+        board = vci_client.price_board(symbols)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"Không lấy được dữ liệu VN30: {exc}")
+
+    items = []
+    for row in board.to_dict("records"):
+        close = row.get("close_price")
+        volume = row.get("total_trades")
+        value = close * volume if close is not None and volume is not None else None
+        items.append({
+            "symbol": row.get("symbol"),
+            "close": close,
+            "reference": row.get("reference_price"),
+            "percent_change": row.get("percent_change"),
+            "volume": volume,
+            "trading_value": value,
+            "trading_date": row.get("trading_date"),
+        })
+    data = to_jsonable({"group": "VN30", "items": items})
+    _VN30_CACHE.update(at=now, data=data)
+    return data

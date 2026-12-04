@@ -1,0 +1,32 @@
+import type { Vn30Item } from "./mapLayout.ts";
+
+const BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8080").replace(/\/$/, "");
+const KEY = process.env.NEXT_PUBLIC_API_KEY;
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (KEY) headers["X-API-Key"] = KEY;
+  const res = await fetch(`${BASE}${path}`, { ...init, headers });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export type HistoryRow = { date: string; close: number; pct_change: number };
+
+export const fetchVn30 = () =>
+  call<{ group: string; items: Vn30Item[] }>("/market/vn30");
+
+export const fetchHistory = (symbol: string, days = 30) =>
+  call<{ symbol: string; history: HistoryRow[] }>(`/stocks/${symbol}/history?days=${days}`);
+
+export const summarizeNews = (symbol: string) =>
+  call<{ answer: string; sources: { title?: string; url?: string }[] }>("/chat", {
+    method: "POST",
+    body: JSON.stringify({
+      message: `Tóm tắt các tin tức CafeF mới nhất về mã ${symbol} và ảnh hưởng có thể tới giá.`,
+      history: [],
+    }),
+  });
