@@ -29,7 +29,7 @@ class VCIClientTests(unittest.TestCase):
 
         def fake_request(method, url, **kwargs):
             calls.append((method, url, kwargs))
-            return FakeResponse([_block([10.0, 10.5, 11.0, 12.0])])
+            return FakeResponse([_block([10_000.0, 10_500.0, 11_000.0, 12_000.0])])
 
         with patch("modules.api.vci_client.requests.request", side_effect=fake_request):
             frame = vci_client.history("fpt", start="2025-12-02", end="2025-12-03")
@@ -40,11 +40,17 @@ class VCIClientTests(unittest.TestCase):
         self.assertEqual(kwargs["json"]["timeFrame"], "ONE_DAY")
         self.assertEqual(list(frame.columns), ["open", "high", "low", "close", "volume"])
         self.assertEqual(list(frame.index.date.astype(str)), ["2025-12-02", "2025-12-03"])
-        self.assertEqual(frame["close"].tolist(), [10.5, 11.0])  # vẫn là nghìn đồng
+        self.assertEqual(frame["close"].tolist(), [10.5, 11.0])  # API trả VNĐ, history giữ quy ước nghìn đồng
         self.assertIsNone(frame.index.tz)
 
-    def test_price_board_converts_stocks_to_vnd_but_not_indices(self):
-        data = [_block([100.0, 110.0]), _block([1200.0, 1188.0])]
+    def test_index_history_keeps_points(self):
+        with patch("modules.api.vci_client.requests.request",
+                   return_value=FakeResponse([_block([1200.0, 1210.0])])):
+            frame = vci_client.history("VNINDEX", start="2025-12-01", end="2025-12-02")
+        self.assertEqual(frame["close"].tolist(), [1200.0, 1210.0])
+
+    def test_price_board_keeps_vnd_for_stocks_and_points_for_indices(self):
+        data = [_block([100_000.0, 110_000.0]), _block([1200.0, 1188.0])]
         with patch("modules.api.vci_client.requests.request", return_value=FakeResponse(data)):
             board = vci_client.price_board(["FPT", "VNINDEX"]).set_index("symbol")
         self.assertEqual(board.loc["FPT", "close_price"], 110_000.0)
@@ -52,6 +58,24 @@ class VCIClientTests(unittest.TestCase):
         self.assertAlmostEqual(board.loc["FPT", "percent_change"], 10.0)
         self.assertEqual(board.loc["VNINDEX", "close_price"], 1188.0)
         self.assertAlmostEqual(board.loc["VNINDEX", "percent_change"], -1.0)
+
+    def test_price_board_falls_back_to_per_symbol_requests(self):
+        responses = iter([
+            FakeResponse([]),
+            FakeResponse([_block([100_000.0, 110_000.0])]),
+            FakeResponse([_block([1200.0, 1188.0])]),
+        ])
+        with patch("modules.api.vci_client.requests.request", side_effect=lambda *a, **k: next(responses)):
+            board = vci_client.price_board(["FPT", "VNINDEX"]).set_index("symbol")
+        self.assertEqual(board.loc["FPT", "close_price"], 110_000.0)
+        self.assertEqual(board.loc["VNINDEX", "close_price"], 1188.0)
+
+    def test_price_board_maps_blocks_by_symbol_key(self):
+        data = [dict(_block([1200.0, 1188.0]), symbol="VNINDEX"),
+                dict(_block([100_000.0, 110_000.0]), symbol="FPT")]
+        with patch("modules.api.vci_client.requests.request", return_value=FakeResponse(data)):
+            board = vci_client.price_board(["FPT", "VNINDEX"]).set_index("symbol")
+        self.assertEqual(board.loc["FPT", "close_price"], 110_000.0)
 
     def test_symbols_by_group_and_all_symbols(self):
         with patch("modules.api.vci_client.requests.request",
