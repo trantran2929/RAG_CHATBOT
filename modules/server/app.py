@@ -262,6 +262,13 @@ def market_vn30() -> Dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"Không lấy được dữ liệu VN30: {exc}")
 
+    if board.empty:
+        # Không cache kết quả rỗng, để lần gọi sau thử lại Vietcap.
+        raise HTTPException(
+            status_code=502,
+            detail=f"Vietcap không trả về giá cho {len(symbols)} mã VN30",
+        )
+
     items = []
     for row in board.to_dict("records"):
         close = row.get("close_price")

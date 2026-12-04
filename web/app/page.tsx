@@ -15,12 +15,14 @@ export default function Home() {
   const [items, setItems] = useState<Vn30Item[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     const load = () =>
       fetchVn30()
-        .then((r) => { setItems(r.items); setError(null); })
-        .catch((e: Error) => setError(e.message));
+        .then((r) => { setItems(r.items ?? []); setError(null); })
+        .catch((e: Error) => setError(e.message))
+        .finally(() => setLoaded(true));
     load();
     const id = setInterval(load, REFRESH_MS);
     return () => clearInterval(id);
@@ -36,6 +38,10 @@ export default function Home() {
         <h1>Bản đồ VN30</h1>
         <p>Chiều cao: giá trị giao dịch phiên · Màu: % thay đổi {date ? `· ${date}` : ""}</p>
         {error && <p className="error">Không tải được dữ liệu: {error}</p>}
+        {!loaded && <p>Đang tải dữ liệu VN30 từ backend…</p>}
+        {!error && loaded && items.length === 0 && (
+          <p className="error">Backend trả về danh sách VN30 rỗng.</p>
+        )}
       </div>
       <Vn30Map tiles={tiles} selected={selected} onSelect={setSelected} />
       {tile && <TickerPanel tile={tile} onClose={() => setSelected(null)} />}
