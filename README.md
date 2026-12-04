@@ -1,214 +1,255 @@
-# 🚀 AI Financial Assistant & Stock Forecasting System
+# Trợ lý tài chính cho chứng khoán Việt Nam
 
 <p align="center">
-  <b>AI-Powered Financial Assistant Combining RAG + Machine Learning + LLM</b><br/>
-  Analyze • Answer • Forecast the Vietnamese Stock Market
+  <b>Chatbot agent + bản đồ VN30 3D trực tiếp, trả lời bằng tiếng Việt</b><br/>
+  Xem thị trường · Hiểu vì sao giá chạy · Không bỏ lỡ tin
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.10+-blue?style=flat-square"/>
-  <img src="https://img.shields.io/badge/LLM-Qwen2.5-orange?style=flat-square"/>
+  <img src="https://img.shields.io/badge/LLM-Qwen2.5--7B--AWQ%20(vLLM)-orange?style=flat-square"/>
   <img src="https://img.shields.io/badge/VectorDB-Qdrant-red?style=flat-square"/>
-  <img src="https://img.shields.io/badge/RAG-Hybrid-green?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Status-Active-success?style=flat-square"/>
+  <img src="https://img.shields.io/badge/Frontend-Next.js%20%2B%20three.js-black?style=flat-square"/>
 </p>
 
 ---
 
-## 📌 Overview
+## Sản phẩm giúp gì
 
-This project is an **AI Financial Assistant** designed to:
+Nhà đầu tư thường phải mở nhiều trang cùng lúc: bảng giá, trang tin, rồi tự suy luận vì sao
+một mã tăng hay giảm. Dự án gom ba việc đó về một màn hình và trả lời bằng tiếng Việt.
 
-- 🧠 Understand financial questions in Vietnamese
-- 🔎 Retrieve relevant information from real-world data using Retrieval-Augmented Generation (RAG)
-- 📰 Analyze financial news and market sentiment
-- 📈 Forecast stock prices using Machine Learning models
-- 🤖 Generate intelligent, context-aware responses with a Large Language Model (LLM)
+- **Nhìn nhanh thị trường**: bản đồ 3D rổ VN30 cho thấy ngay mã nào đang được giao dịch nhiều
+  (chiều cao khối), mã nào tăng hay giảm (màu), cập nhật trực tiếp trong phiên.
+- **Hiểu vì sao giá chạy**: khi một mã biến động mạnh, hệ thống tự nối diễn biến của mã với
+  tin tức CafeF và các mã cùng ngành để giải thích, không cần tự đọc hàng chục bài.
+- **Không bỏ lỡ tin**: khi có tin mới về mã bạn theo dõi, hệ thống báo ngay kèm mức tác động
+  (tích cực/tiêu cực, mạnh/vừa/yếu) và một câu lý do.
+- **Quản lý danh mục**: theo dõi lãi lỗ theo giá trực tiếp và cảnh báo khi danh mục dồn quá
+  nhiều vào một mã hoặc một ngành.
+- **Hỏi tự nhiên**: gõ hoặc nói câu hỏi tiếng Việt, ví dụ "giá FPT hôm nay?",
+  "ngân hàng hôm nay sao?", "tin gì về HPG trong 2 ngày qua?". Câu trả lời được đọc thành tiếng.
 
-👉 Goal: Build an **advanced AI assistant specialized in the Vietnamese stock market**.
+### Ai nên dùng
+
+- **Nhà đầu tư cá nhân (F0 đến bán chuyên)**: đối tượng chính. Không có thời gian hay công cụ
+  như Bloomberg, cần hiểu thị trường nhanh nhưng không muốn bị "phím hàng".
+- **Sinh viên, người mới học đầu tư**: dùng để học cách đọc thị trường và liên hệ tin với giá.
+- **Môi giới chứng khoán**: dùng để tóm tắt nhanh diễn biến cho khách hàng.
+
+> **Lưu ý quan trọng:** đây là công cụ giúp **hiểu thông tin**, không phải công cụ ra tín hiệu
+> mua/bán. Phần nghiên cứu ML đã kiểm chứng là **chưa có lợi thế dự báo** (xem
+> [docs/ml/research.md](docs/ml/research.md)), nên hệ thống không đưa ra khuyến nghị. Dự báo
+> phiên kế tiếp chỉ để tham khảo.
 
 ---
 
-## ✨ Demo Use Cases
+## Kiến trúc
 
-```text
-• What is the current price of FPT stock?
-• What are today's major VN-Index news highlights?
-• Should I buy HPG stock?
-• Forecast VCB's next trading session.
-```
-## 🧠 Kiến trúc hệ thống
 ```mermaid
-flowchart TD
-    A[User Query] --> B[Agent - Qwen2.5 7B qua vLLM]
-    B -->|tool_calls| T
-    T --> B
-    B -->|câu trả lời| R[Response]
-
-    subgraph T[Tools]
-        T1[search_news: Embedder → Qdrant dense+sparse → RRF → Reranker]
-        T2[get_today_news: CafeF]
-        T3[giá / lịch sử / thị trường: vnstock]
-        T4[forecast_stock: mô hình ML]
-        T5[thời tiết, thời gian]
+flowchart LR
+    subgraph Browser["Trình duyệt (Chrome/Edge)"]
+        W["web/ Next.js + react-three-fiber<br/>bản đồ VN30 3D, giọng nói"]
     end
+
+    subgraph Local["Máy chạy dự án (Windows)"]
+        S["modules/server<br/>FastAPI :8080"]
+        A["modules/agent<br/>agent LangGraph"]
+        R[(Redis)]
+        Q[(Qdrant)]
+        I["ingestion (Docker)<br/>crawl CafeF 15 phút/lần"]
+    end
+
+    subgraph GPU["Máy GPU thuê"]
+        V["vLLM :8000<br/>Qwen2.5-7B-Instruct-AWQ"]
+    end
+
+    W -- "REST + SSE /live/stream" --> S
+    S --> A
+    A -- "SSH tunnel localhost:8000" --> V
+    A -- "search_news (bge-m3 + BM25 → RRF → reranker)" --> Q
+    A -- "giá, lịch sử, chỉ số" --> VC[API Vietcap]
+    S --> R
+    I --> Q
 ```
 
-LLM tự quyết định gọi công cụ nào, gọi mấy lần, rồi tổng hợp câu trả lời. Pipeline
-cố định cũ (processor → router theo luật → prompt builder) đã được bỏ. Chi tiết: [AGENT.md](AGENT.md).
-
-## 🔥 Key Features
-
-### 🧠 1. Semantic Understanding & Intent Detection
-
-- Automatically identifies:
-  - Stock symbols (VCB, FPT, HPG, etc.)
-  - User intent (price inquiry, news, forecast, etc.)
-- Supports natural Vietnamese language queries
-- Normalizes and preprocesses user input before entering the AI pipeline
-
----
-
-### 🔍 2. Hybrid Search (Advanced RAG)
-
-Combines multiple retrieval techniques:
-
-- Dense Embeddings (Semantic Search) — `BAAI/bge-m3`, đa ngôn ngữ, hiểu tiếng Việt
-- BM25 (Keyword Search) — sparse vector hash token, Qdrant tự tính IDF
-- Reciprocal Rank Fusion (RRF)
-- Cross-Encoder Reranking — `BAAI/bge-reranker-v2-m3`
-
-Đổi model embedding (biến `EMBEDDING_MODEL`) thì phải tạo lại collection:
-`python -m modules.ingestion.reindex --yes` (tự sao lưu và embed lại dữ liệu đang có).
-Lịch crawl CafeF và cách nạp dữ liệu: xem [docs/ingestion.md](docs/ingestion.md).
-
-Bản đồ VN30 3D (Next.js, bấm mã để tóm tắt tin): xem [web/README.md](web/README.md).
-
-👉 This hybrid approach significantly improves retrieval accuracy compared to using a single retrieval method.
+| Thành phần | Thư mục | Ghi chú |
+|---|---|---|
+| Agent tool-calling | `modules/agent/` | LLM tự chọn 10 tool (tìm tin, giá, lịch sử, thị trường, dự báo, thời tiết, thời gian). Chi tiết: [AGENT.md](AGENT.md) |
+| RAG tìm tin | `modules/nodes/` | Embedding `BAAI/bge-m3` (dense) + BM25 sparse trong Qdrant, gộp bằng RRF, rerank bằng `BAAI/bge-reranker-v2-m3` |
+| Dữ liệu giá | `modules/api/vci_client.py`, `stock_api.py` | Gọi trực tiếp API Vietcap (thay cho thư viện vnstock) |
+| Backend HTTP | `modules/server/` | FastAPI: chat, giá, VN30, luồng trực tiếp SSE, cảnh báo tin, giải thích biến động, danh mục |
+| Frontend | `web/` | Bản đồ VN30 3D, panel mã, khung tin, danh mục ảo, hỏi bằng giọng nói. Chi tiết: [web/README.md](web/README.md) |
+| Ingestion | `modules/ingestion/` | Crawl CafeF, tiền xử lý, chống trùng, nạp vào Qdrant; chạy trong Docker. Chi tiết: [docs/ingestion.md](docs/ingestion.md) |
+| Dự báo ML | `modules/ML/forecast/` | SARIMAX/AutoReg dự báo phiên kế tiếp, là phần ML duy nhất chatbot dùng |
+| Nghiên cứu ML | `modules/ML/research/` | Nghiên cứu tín hiệu giao dịch Pha 1–4, **đã dừng**. Kết quả khóa trong `models/`. Chi tiết: [docs/ml/](docs/ml/README.md) |
+| UI cũ | `ui/app.py` | Giao diện Streamlit đơn giản (`python main.py`) |
 
 ---
 
-### 📰 3. Financial Data Pipeline
+## Cài đặt và chạy (Windows)
 
-- Crawls financial news from CafeF
-- Cleans and normalizes raw text
-- Splits documents into optimized chunks for retrieval
-- Extracts structured information, including:
-  - Stock symbols
-  - Market indices (VN-Index, VN30, etc.)
-  - Sentiment (Positive / Negative / Neutral)
+Cần chuẩn bị:
 
----
+- Python 3.10+, Node.js 20+ và Git.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (bật WSL 2).
+- Một máy GPU thuê (vd. RTX 3060 12GB trở lên) có SSH, để chạy vLLM.
+- Chrome hoặc Edge nếu muốn hỏi bằng giọng nói.
 
-### 🤖 4. LLM Integration
+Các lệnh dưới đây chạy trong PowerShell ở thư mục gốc repo, trừ khi ghi khác.
 
-- Model: **Qwen2.5-7B-Instruct-AWQ (vLLM, tool-calling)**, đổi bằng biến `LLM_MODEL_NAME`
-- Generates responses grounded in retrieved context
-- Produces answers that are:
-  - Natural
-  - Concise
-  - Easy to understand
----
+### 1. Chạy vLLM trên máy GPU
 
-### 📈 5. Stock Price Forecasting (Machine Learning)
-
-Model: **SARIMAX (Time Series Forecasting)**
-
-Uses multiple data sources:
-  - Historical stock prices
-  - News sentiment
-  - Market indices
-
-👉 Predicts:
-- Next trading session's closing price
-- Upward or downward trend
-- Prediction confidence
-
-Kết quả chỉ để tham khảo. Cấu trúc code, biến môi trường và kết quả nghiên cứu tín hiệu
-giao dịch (đã dừng): xem [docs/ml/](docs/ml/README.md).
-
----
-
-### ⚡ 6. Intelligent Caching
-
-- Redis for real-time caching
-- Local file storage as a fallback
-- Stores conversation history
-- Reduces latency and LLM inference costs
-
----
-
-### 🔄 7. Automated Data Pipeline
-
-- Periodically crawls new financial data
-- Removes duplicate records
-- Continuously updates the Vector Database
-- Ensures knowledge remains fresh and up to date
-
----
-
-## 🏗️ Tech Stack
-
-### 🤖 AI / NLP
-
-- Sentence Transformers (bge-m3)  
-- BM25 sparse vector (Qdrant IDF)  
-- Cross-Encoder bge-reranker-v2-m3 (reranking)  
-- Qwen2.5-7B-Instruct-AWQ (vLLM)  
-
----
-
-### 📊 Machine Learning
-
-- SARIMAX (statsmodels)  
-- Pandas  
-- NumPy  
-
----
-
-### 🗄️ Data
-
-- Qdrant (Vector Database)  
-- Redis (Caching)  
-
----
-
-### 🌐 Data Sources
-
-- CafeF (Financial News)  
-- VNStock API  
-
----
-
-### ⚙️ Backend
-
-- Python  
-- LangGraph (vòng lặp agent tool-calling)
-
-## Kiến trúc Agent
-
-Chatbot chạy bằng **agent**: LLM tự gọi các công cụ (tìm tin, giá cổ phiếu,
-dự báo ML, thời tiết, thời gian). Chi tiết, cấu hình và cách bật tool-calling trên vLLM: xem [AGENT.md](AGENT.md).
-
-## Backend HTTP API
-
-Backend FastAPI cho frontend (vd. Next.js trên Vercel):
+SSH vào máy GPU rồi chạy:
 
 ```bash
-uvicorn modules.server.app:app --host 0.0.0.0 --port 8080
-# tài liệu tương tác: http://localhost:8080/docs
+pip install vllm
+export VLLM_USE_FLASHINFER_SAMPLER=0
+vllm serve Qwen/Qwen2.5-7B-Instruct-AWQ \
+  --enable-auto-tool-choice --tool-call-parser hermes \
+  --max-model-len 8192 --gpu-memory-utilization 0.90
 ```
+
+- `--enable-auto-tool-choice --tool-call-parser hermes` là **bắt buộc**: thiếu thì vLLM không
+  trả `tool_calls` và agent không gọi được công cụ.
+- `VLLM_USE_FLASHINFER_SAMPLER=0` tắt sampler FlashInfer, tránh lỗi khi khởi động trên một số
+  máy GPU thuê.
+
+Giải thích cấu hình và giới hạn context: [AGENT.md](AGENT.md#chạy-vllm-cấu-hình-đang-dùng).
+
+### 2. Mở SSH tunnel từ máy Windows
+
+Mở một cửa sổ PowerShell riêng và để nguyên:
+
+```powershell
+ssh -N -L 8000:localhost:8000 <user>@<máy-gpu>     # thêm -p <cổng> nếu nhà cung cấp cho cổng SSH riêng
+```
+
+Kiểm tra: `curl.exe http://localhost:8000/v1/models` phải trả về tên model.
+
+### 3. Cài Python và tạo `.env`
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128   # hoặc bản CPU nếu máy không có GPU NVIDIA
+pip install -r requirements.txt
+copy .env.example .env
+```
+
+Mở `.env` và điền giá trị. Các biến chính:
+
+| Biến | Giá trị |
+|---|---|
+| `LLM_BASE_URL` | `http://localhost:8000/v1` (qua tunnel) |
+| `LLM_MODEL_NAME` | Phải trùng tên model đang chạy trên vLLM, mặc định `Qwen/Qwen2.5-7B-Instruct-AWQ` |
+| `LLM_API_KEY` | `dummy` nếu vLLM không đặt `--api-key` |
+| `HF_TOKEN` | Token Hugging Face để tải bge-m3 và reranker |
+| `OPENWEATHER_API_KEY` | Tùy chọn, cho câu hỏi thời tiết |
+
+Danh sách đầy đủ có chú thích nằm trong [.env.example](.env.example). Không commit file `.env`.
+
+### 4. Bật Redis, Qdrant và ingestion
+
+```powershell
+docker compose up -d
+docker compose logs -f ingestion      # xem chu kỳ crawl đầu tiên
+```
+
+Service `ingestion` dùng GPU (`gpus: all`), cần driver NVIDIA và Docker Desktop chạy trên WSL 2.
+Nếu máy không có GPU, chỉ bật hạ tầng bằng `docker compose up -d redis qdrant`; khi đó chưa có
+tin mới được nạp tự động.
+
+Kiểm tra số tin trong Qdrant:
+
+```powershell
+(Invoke-RestMethod http://localhost:6333/collections/cafef_articles).result.points_count
+```
+
+Lịch crawl, cách chạy tay một chu kỳ và xử lý sự cố: [docs/ingestion.md](docs/ingestion.md).
+
+### 5. Tạo lại collection khi đổi model embedding
+
+Chỉ cần khi Qdrant đang chứa dữ liệu embed bằng model cũ (vd. nâng cấp từ MiniLM lên bge-m3)
+hoặc sau khi đổi `EMBEDDING_MODEL`:
+
+```powershell
+python -m modules.ingestion.reindex --yes
+```
+
+Lệnh tự sao lưu payload ra JSON, xóa collection cũ và embed lại. Nếu lỗi giữa chừng, chạy lại
+bằng `python -m modules.ingestion.reindex --from-backup reindex_backup.json --yes`.
+
+### 6. Chạy backend
+
+```powershell
+uvicorn modules.server.app:app --port 8080 --env-file .env
+```
+
+Tài liệu API tương tác ở http://localhost:8080/docs.
+
+### 7. Chạy frontend
+
+Mở cửa sổ PowerShell khác:
+
+```powershell
+cd web
+copy .env.example .env.local
+npm install
+npm run dev
+```
+
+Mở http://localhost:3000 bằng **Chrome hoặc Edge**.
+
+- **Micro**: lần đầu bấm 🎤, trình duyệt sẽ hỏi quyền dùng micro. Nhận giọng nói dùng Web Speech
+  API nên Firefox chỉ có ô gõ.
+- **Giọng đọc tiếng Việt**: Windows cần cài gói giọng tiếng Việt tại
+  Settings → Time & language → Speech → Add voices → Tiếng Việt, rồi khởi động lại trình duyệt.
+
+### Giao diện Streamlit (tùy chọn)
+
+```powershell
+python main.py
+```
+
+---
+
+## Backend HTTP API
 
 | Endpoint | Mô tả |
 |---|---|
 | `GET /health` | Kiểm tra server |
 | `POST /chat` | `{message, session_id?, history?}` → `{session_id, answer, mode, sources, tool_calls}`; lịch sử lưu trong Redis theo `session_id` |
-| `DELETE /chat/{session_id}` | Xoá lịch sử phiên |
-| `GET /stocks/{symbol}/quote` | Giá hiện tại (JSON) |
+| `DELETE /chat/{session_id}` | Xóa lịch sử phiên |
+| `GET /stocks/{symbol}/quote` | Giá hiện tại |
 | `GET /stocks/{symbol}/history?days=30` | Lịch sử giá |
-| `GET /stocks/{symbol}/forecast` | Dự báo phiên kế tiếp từ mô hình ML |
+| `GET /stocks/{symbol}/forecast` | Dự báo phiên kế tiếp (tham khảo) |
+| `GET /stocks/{symbol}/explain-move` | Giải thích vì sao mã biến động |
 | `GET /market/indices?codes=VNINDEX,VN30,HNX,UPCOM` | Các chỉ số thị trường |
+| `GET /market/vn30` | Dữ liệu rổ VN30 cho bản đồ 3D |
+| `GET /live/stream` | Luồng SSE: sự kiện `vn30`, `alert`, `move`, `status` |
+| `GET /news/alerts` | Cảnh báo tin gần đây theo mã |
+| `POST /portfolio/analyze` | Lãi lỗ, tỷ trọng và cảnh báo tập trung của danh mục |
 
-Cấu hình: `CORS_ORIGINS` (thêm domain Vercel), `API_KEY` (bắt buộc header `X-API-Key`).
-Vercel chỉ host frontend; backend này cùng Qdrant, Redis, model embedding và vLLM chạy trên
-máy riêng (VPS/GPU) và cần URL HTTPS công khai để frontend gọi tới.
+Bảo mật: đặt `API_KEY` để bắt buộc header `X-API-Key`; thêm domain frontend vào `CORS_ORIGINS`.
+Khi deploy frontend lên Vercel, backend cùng Qdrant, Redis, model embedding và vLLM vẫn chạy trên
+máy riêng và cần URL HTTPS công khai (xem [web/README.md](web/README.md)).
+
+---
+
+## Kiểm thử
+
+```powershell
+python -m pytest tests -q        # test Python, không cần vLLM/Qdrant/Redis cho phần agent
+cd web; npm test                 # test hàm thuần của frontend
+```
+
+---
+
+## Tài liệu khác
+
+- [AGENT.md](AGENT.md): kiến trúc agent, danh sách tool, cấu hình vLLM.
+- [web/README.md](web/README.md): tính năng và cấu trúc frontend.
+- [docs/ingestion.md](docs/ingestion.md): crawl CafeF và nạp Qdrant.
+- [docs/ml/README.md](docs/ml/README.md): phần ML (dự báo production và nghiên cứu đã dừng).
+- [CLAUDE.md](CLAUDE.md): quy tắc làm việc trong repo.
