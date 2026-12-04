@@ -163,7 +163,7 @@ def run_ingestion_cycle(
 
 
 def _refresh_models(symbols: List[str]) -> Dict[str, str]:
-    from modules.ML.pipeline import refresh_stale_models
+    from modules.ML.forecast.pipeline import refresh_stale_models
     return refresh_stale_models(symbols)
 
 

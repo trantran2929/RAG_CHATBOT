@@ -10,11 +10,11 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss
 
-from modules.ML.phase3_config import Phase3Config
-from modules.ML.phase3_evaluation import (
+from modules.ML.research.classifiers.config import Phase3Config
+from modules.ML.research.classifiers.evaluation import (
     _fit_predict, classification_metrics, expanding_date_folds, load_phase3_dataset,
 )
-from modules.ML.phase3_models import LABELS, feature_columns
+from modules.ML.research.classifiers.models import LABELS, feature_columns
 
 
 ABLATION_GROUPS = {

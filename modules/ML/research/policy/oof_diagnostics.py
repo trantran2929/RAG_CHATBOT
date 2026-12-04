@@ -8,10 +8,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from modules.ML.phase3_config import Phase3Config
-from modules.ML.phase3_evaluation import _fit_predict, expanding_date_folds, load_phase3_dataset
-from modules.ML.phase3_models import LABELS
-from modules.ML.phase4_diagnostics import _diagnostic_metrics
+from modules.ML.research.classifiers.config import Phase3Config
+from modules.ML.research.classifiers.evaluation import _fit_predict, expanding_date_folds, load_phase3_dataset
+from modules.ML.research.classifiers.models import LABELS
+from modules.ML.research.policy.diagnostics import _diagnostic_metrics
 
 
 def build_compact_oof(dataset_path: Path, phase3_lock_path: Path) -> pd.DataFrame:

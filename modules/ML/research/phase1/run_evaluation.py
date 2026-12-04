@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from modules.ML.backtest import backtest_gap_model, print_backtest_report
-from modules.ML.backtest_config import (
+from modules.ML.research.phase1.backtest import backtest_gap_model, print_backtest_report
+from modules.ML.research.phase1.backtest_config import (
     BacktestConfig,
     load_backtest_config,
     save_backtest_config,
 )
-from modules.ML.risk_tuning import candidate_configs, tune_risk_filter
+from modules.ML.research.phase1.risk_tuning import candidate_configs, tune_risk_filter
 
 
 DEFAULT_SYMBOLS = ["FPT", "VCB", "HPG", "PNJ", "SHS"]

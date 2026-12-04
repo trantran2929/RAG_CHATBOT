@@ -7,9 +7,9 @@ from typing import Iterable, List, Tuple
 import numpy as np
 import pandas as pd
 
-from modules.ML.backtest import _filter_report, _strategy_metrics
-from modules.ML.backtest_config import BacktestConfig
-from modules.ML.risk_filter import apply_risk_filter
+from modules.ML.research.phase1.backtest import _filter_report, _strategy_metrics
+from modules.ML.research.phase1.backtest_config import BacktestConfig
+from modules.ML.research.phase1.risk_filter import apply_risk_filter
 
 
 def candidate_configs(base: BacktestConfig) -> List[BacktestConfig]:

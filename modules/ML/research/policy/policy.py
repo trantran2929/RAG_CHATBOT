@@ -12,9 +12,9 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 
-from modules.ML.phase3_config import Phase3Config
-from modules.ML.phase3_evaluation import _fit_predict, expanding_date_folds, load_phase3_dataset
-from modules.ML.phase3_models import LABELS
+from modules.ML.research.classifiers.config import Phase3Config
+from modules.ML.research.classifiers.evaluation import _fit_predict, expanding_date_folds, load_phase3_dataset
+from modules.ML.research.classifiers.models import LABELS
 
 
 PROBABILITY_THRESHOLDS = (0.36, 0.40, 0.44, 0.48)

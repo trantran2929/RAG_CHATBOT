@@ -2,8 +2,8 @@ import unittest
 
 import pandas as pd
 
-from modules.ML.backtest_config import BacktestConfig
-from modules.ML.risk_filter import apply_risk_filter, shock_cooldown_mask
+from modules.ML.research.phase1.backtest_config import BacktestConfig
+from modules.ML.research.phase1.risk_filter import apply_risk_filter, shock_cooldown_mask
 
 
 class RiskFilterTests(unittest.TestCase):

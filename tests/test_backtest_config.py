@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from modules.ML.backtest_config import (
+from modules.ML.research.phase1.backtest_config import (
     BacktestConfig,
     load_backtest_config,
     save_backtest_config,

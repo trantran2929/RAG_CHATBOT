@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from modules.ML.phase4_policy import lock_phase4
+from modules.ML.research.policy.policy import lock_phase4
 
 
 def main():

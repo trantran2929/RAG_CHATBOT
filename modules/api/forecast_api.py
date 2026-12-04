@@ -1,6 +1,6 @@
 from typing import Dict, Any, Optional
 
-from modules.ML.pipeline import smart_predict, predict_next_session
+from modules.ML.forecast.pipeline import smart_predict, predict_next_session
 
 
 def _safe_get(d: Dict, key: str, default=None):

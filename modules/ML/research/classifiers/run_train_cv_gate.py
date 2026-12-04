@@ -1,6 +1,6 @@
 """CLI: cổng train-CV so với baseline tần suất nhãn theo mã; không đọc validation.
 
-    python -m modules.ML.run_train_cv_gate xgboost --dataset models/phase2_v2/phase2_dataset.csv \
+    python -m modules.ML.research.classifiers.run_train_cv_gate xgboost --dataset models/phase2_v2/phase2_dataset.csv \
         --output-dir models/phase2_v2_gate
 """
 
@@ -8,7 +8,7 @@ import argparse
 import json
 from pathlib import Path
 
-from modules.ML.phase3_evaluation import train_cv_gate
+from modules.ML.research.classifiers.evaluation import train_cv_gate
 
 
 def main() -> None:

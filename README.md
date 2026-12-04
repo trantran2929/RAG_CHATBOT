@@ -121,6 +121,9 @@ Uses multiple data sources:
 - Upward or downward trend
 - Prediction confidence
 
+Kết quả chỉ để tham khảo. Cấu trúc code, biến môi trường và kết quả nghiên cứu tín hiệu
+giao dịch (đã dừng): xem [docs/ml/](docs/ml/README.md).
+
 ---
 
 ### ⚡ 6. Intelligent Caching

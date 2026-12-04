@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from modules.ML.phase4_diagnostics import _diagnostic_metrics
+from modules.ML.research.policy.diagnostics import _diagnostic_metrics
 
 
 class Phase4DiagnosticTests(unittest.TestCase):

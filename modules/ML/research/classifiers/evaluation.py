@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, f1_score, log_loss
 
-from modules.ML.phase3_config import Phase3Config
-from modules.ML.phase3_models import LABELS, build_logistic, build_xgboost, feature_columns
+from modules.ML.research.classifiers.config import Phase3Config
+from modules.ML.research.classifiers.models import LABELS, build_logistic, build_xgboost, feature_columns
 
 
 def load_phase3_dataset(path: Path) -> pd.DataFrame:

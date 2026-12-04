@@ -48,3 +48,9 @@ Kiểm tra tổng số point:
 ```
 
 Khi chưa có tin mới, `new_docs=0, upserted=0` là đúng. Khi CafeF đăng bài mới, chu kỳ gần nhất phải có `new_docs` và `upserted` lớn hơn 0.
+
+Chạy tay một chu kỳ nạp tin vào Qdrant (không chờ lịch 15 phút):
+
+```powershell
+docker compose exec -T ingestion python -c "from modules.ingestion.scheduler import run_ingestion_cycle; print(run_ingestion_cycle(collection_name='cafef_articles', max_pages=1, max_age_days=3))"
+```

@@ -14,8 +14,9 @@ pipeline ML dự báo/tín hiệu giao dịch.
 - `modules/api/`: công cụ gọi dữ liệu ngoài (giá cổ phiếu qua API Vietcap trong `vci_client.py`, tin tức,
   dự báo, thời gian, thời tiết).
 - `modules/ingestion/`: crawl CafeF, tiền xử lý, nạp vào Qdrant (chạy trong Docker).
-- `modules/ML/`: SARIMAX, dataset/feature/backtest và các phase 1–4
-  (`run_phase*.py`). Kết quả và config đã khóa nằm ở `models/`.
+- `modules/ML/forecast/`: SARIMAX/AutoReg dự báo phiên kế tiếp, phần duy nhất chatbot dùng.
+  `modules/ML/research/`: nghiên cứu tín hiệu Pha 1–4 (đã dừng). Tài liệu ở `docs/ml/`.
+  Kết quả và config đã khóa nằm ở `models/`.
 - `ui/app.py`: giao diện Streamlit (`python main.py`).
 - `modules/server/app.py`: backend FastAPI cho frontend (`uvicorn modules.server.app:app`).
 - Hạ tầng: `docker compose up -d` (Redis, Qdrant, ingestion).

@@ -8,12 +8,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from modules.ML.phase3_analysis import ABLATION_GROUPS
-from modules.ML.phase3_config import Phase3Config
-from modules.ML.phase3_evaluation import (
+from modules.ML.research.classifiers.analysis import ABLATION_GROUPS
+from modules.ML.research.classifiers.config import Phase3Config
+from modules.ML.research.classifiers.evaluation import (
     _fit_predict, classification_metrics, expanding_date_folds, load_phase3_dataset,
 )
-from modules.ML.phase3_models import feature_columns
+from modules.ML.research.classifiers.models import feature_columns
 
 
 COMPACT_GROUP = "stock_returns"

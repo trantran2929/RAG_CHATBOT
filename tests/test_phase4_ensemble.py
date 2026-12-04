@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from modules.ML.phase4_ensemble import blend_probabilities
+from modules.ML.research.policy.ensemble import blend_probabilities
 
 
 class Phase4EnsembleTests(unittest.TestCase):

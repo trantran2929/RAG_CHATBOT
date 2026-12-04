@@ -1,5 +1,9 @@
 # Lộ trình nâng cấp mô hình thành tín hiệu giao dịch
 
+> **Nhật ký gốc, giữ để tra cứu.** Bản tóm tắt nằm ở [research.md](research.md). Các lệnh trong
+> file này dùng đường dẫn module cũ trước khi sắp xếp lại (vd. `modules.ML.run_phase2_dataset`);
+> bảng đổi tên nằm ở [README.md](README.md#đổi-tên-module).
+
 > **Trạng thái (2026-12-04): DỪNG hướng tín hiệu giao dịch.** Pha 1, 3, 4 và cổng train CV
 > trên dataset v2 (28 mã VN30, khoảng 6 năm train) đều không vượt baseline tần suất nhãn
 > theo mã, với cả target 1 phiên lẫn 5 phiên (xem Bước 8 của Pha 4). Validation v2 và final

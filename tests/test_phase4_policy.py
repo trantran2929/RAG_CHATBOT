@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from modules.ML.phase4_policy import probability_to_signal, wilson_lower_bound
+from modules.ML.research.policy.policy import probability_to_signal, wilson_lower_bound
 
 
 class Phase4PolicyTests(unittest.TestCase):

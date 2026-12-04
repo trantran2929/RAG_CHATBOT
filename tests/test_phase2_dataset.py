@@ -5,14 +5,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from modules.ML.phase2_config import Phase2DatasetConfig
-from modules.ML.phase2_dataset import (
+from modules.ML.research.dataset.config import Phase2DatasetConfig
+from modules.ML.research.dataset.builder import (
     assign_time_split,
     audit_ohlcv,
     build_phase2_dataset,
     build_symbol_dataset,
 )
-from modules.ML.phase2_features import (
+from modules.ML.research.dataset.features import (
     build_market_features,
     build_stock_features,
     make_target,

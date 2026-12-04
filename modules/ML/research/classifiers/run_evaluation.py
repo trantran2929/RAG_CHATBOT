@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from modules.ML.phase3_evaluation import evaluate_phase3
+from modules.ML.research.classifiers.evaluation import evaluate_phase3
 
 
 def main() -> None:
