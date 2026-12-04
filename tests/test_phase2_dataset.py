@@ -109,6 +109,44 @@ class Phase2DatasetTests(unittest.TestCase):
                 (Path(second) / "phase2_dataset.csv").read_bytes(),
             )
 
+    def test_short_history_symbol_is_skipped_and_recorded(self):
+        config = Phase2DatasetConfig(
+            symbols=("FPT", "NEW"), lookback_days=520,
+            validation_days=125, final_test_days=125, min_train_rows=60,
+        )
+        frames = {"VNINDEX": _ohlcv(), "FPT": _ohlcv(), "NEW": _ohlcv(periods=200)}
+        provider = lambda symbol, days: frames[symbol]
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(ValueError):
+                build_phase2_dataset(config, Path(folder), provider=provider)
+            dataset, _, metadata = build_phase2_dataset(
+                config, Path(folder), provider=provider, skip_short_history=True,
+            )
+        self.assertEqual(set(dataset["symbol"]), {"FPT"})
+        self.assertEqual(metadata["included_symbols"], ["FPT"])
+        self.assertIn("NEW", metadata["skipped_symbols"])
+
+    def test_market_date_split_uses_one_cutoff_for_all_symbols(self):
+        config = Phase2DatasetConfig(
+            symbols=("FPT", "HPG"), lookback_days=520,
+            validation_days=125, final_test_days=125, min_train_rows=60,
+            split_mode="market_dates",
+        )
+        market = _ohlcv()
+        suspended = _ohlcv().drop(_ohlcv().index[450:460])  # HPG nghỉ 10 phiên gần cuối
+        frames = {"VNINDEX": market, "FPT": _ohlcv(), "HPG": suspended}
+        with tempfile.TemporaryDirectory() as folder:
+            dataset, _, metadata = build_phase2_dataset(
+                config, Path(folder), provider=lambda symbol, days: frames[symbol],
+                extra_metadata={"universe": "TEST"},
+            )
+        self.assertTrue(dataset.groupby("date")["split"].nunique().eq(1).all())
+        starts = dataset[dataset["split"].eq("final_test")].groupby("symbol")["date"].min()
+        self.assertEqual(starts.nunique(), 1)
+        self.assertEqual(pd.Timestamp(starts.iloc[0]), market.index[-125])
+        self.assertEqual(metadata["universe"], "TEST")
+        self.assertEqual((dataset["symbol"].eq("HPG") & dataset["split"].eq("final_test")).sum(), 115)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -74,7 +74,7 @@ def shock_cooldown_mask(
         shifted
         .rolling(sessions, min_periods=1)
         .max()
-        .fillna(False)
+        .fillna(0.0)
         .astype(bool)
     )
 

@@ -1413,6 +1413,34 @@ trên tính hợp lệ point-in-time, độ ổn định và kết quả validat
 3. Chỉ phát tín hiệu khi đủ độ tin cậy.
 4. Trả ra xác suất, expected return, độ rủi ro và lý do chính.
 
+#### Bước 6 — Dataset v2: mở rộng lịch sử và rổ VN30 (2026-12-04)
+
+Kết quả kiểm tra baseline trước khi mở rộng: compact XGBoost **không thắng** baseline tần suất
+nhãn theo mã. Train CV có log loss 1,143 so với 1,091 (skill -4,8%) và chỉ 1/4 fold thắng.
+Logistic có skill -8,1%. Nút thắt chính là dữ liệu: train chỉ có 16 tháng × 5 mã.
+
+Đặc tả v2 được khóa trước khi xem dữ liệu:
+
+- Rổ VN30 lấy theo danh mục hiện tại qua vnstock. Rổ này có survivorship bias, nên kết quả chỉ là cận trên.
+- Lịch sử 2920 ngày lịch (khoảng 8 năm). Validation 250 phiên, final test 250 phiên.
+- Split dùng `market_dates`: mốc cắt chung theo lịch VNINDEX. Mã thiếu lịch sử bị bỏ qua và được ghi vào metadata.
+- Giữ target 1 phiên với ngưỡng 0,50% và giữ nguyên bộ feature Pha 2.
+- Feature set mặc định là `all`. `compact` đã được chọn trên cửa sổ v1, mà cửa sổ này nay nằm trong validation/final v2.
+- **Cổng train CV** (`run_train_cv_gate`) không đọc validation. Cổng yêu cầu đủ 3 điều kiện so với baseline theo mã:
+  skill log loss trung bình > 0, ít nhất 75% số fold có skill > 0, balanced accuracy cao hơn.
+  Validation chỉ được mở khi qua cổng. Final test tiếp tục khóa.
+- Cửa sổ v1 cũ chồng một phần lên validation/final v2 của 5 mã cũ. Khi báo cáo cần tách riêng nhóm 25 mã mới.
+
+```bash
+python -m modules.ML.run_phase2_dataset --universe VN30 --lookback-days 2920 \
+    --validation-days 250 --final-test-days 250 --split-mode market_dates \
+    --skip-short-history --output-dir models/phase2_v2
+python -m modules.ML.run_train_cv_gate xgboost --dataset models/phase2_v2/phase2_dataset.csv \
+    --output-dir models/phase2_v2_gate
+python -m modules.ML.run_train_cv_gate logistic --dataset models/phase2_v2/phase2_dataset.csv \
+    --output-dir models/phase2_v2_gate
+```
+
 ### Pha 5 — Paper trading
 
 1. Chạy forward/paper test tối thiểu 2–3 tháng.

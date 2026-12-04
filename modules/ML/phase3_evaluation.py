@@ -84,6 +84,89 @@ def classification_metrics(actual, predicted, probabilities):
     }
 
 
+def symbol_prior_probabilities(train: pd.DataFrame, evaluate: pd.DataFrame, smoothing: float = 1.0):
+    """Baseline không dùng feature: tần suất nhãn của từng mã trong train (Laplace smoothing).
+
+    Chỉ đọc target của ``train``; mã chưa có trong train dùng tần suất toàn bộ train.
+    """
+    counts = (
+        train.groupby("symbol")["target"].value_counts().unstack(fill_value=0)
+        .reindex(columns=list(LABELS), fill_value=0)
+    )
+    pooled = train["target"].value_counts().reindex(list(LABELS), fill_value=0)
+    pooled = (pooled + smoothing) / (pooled.sum() + smoothing * len(LABELS))
+    priors = (counts + smoothing).div(counts.sum(axis=1) + smoothing * len(LABELS), axis=0)
+    rows = priors.reindex(evaluate["symbol"].to_numpy())
+    rows = rows.fillna(pooled)
+    return rows.to_numpy(dtype=float)
+
+
+def baseline_comparison(train, evaluate, model_metrics):
+    """So model với baseline tần suất nhãn theo mã; skill > 0 nghĩa là tốt hơn baseline."""
+    probabilities = symbol_prior_probabilities(train, evaluate)
+    predicted = np.asarray(LABELS)[probabilities.argmax(axis=1)]
+    prior = classification_metrics(evaluate["target"], predicted, probabilities)
+    return {
+        "symbol_prior_log_loss": prior["log_loss"],
+        "symbol_prior_balanced_accuracy": prior["balanced_accuracy"],
+        "log_loss_skill_vs_symbol_prior": float(1.0 - model_metrics["log_loss"] / prior["log_loss"]),
+    }
+
+
+TRAIN_CV_GATE = {
+    # Khóa trước khi xem dataset v2: model phải thắng baseline tần suất nhãn theo mã
+    # trên train CV trước khi được phép đọc validation.
+    "min_mean_log_loss_skill": 0.0,
+    "min_positive_skill_fold_share": 0.75,
+    "balanced_accuracy_must_beat_prior": True,
+}
+
+
+def train_cv_gate(dataset_path: Path, output_dir: Path, model_name: str, columns=None, config=None):
+    """Chỉ chạy expanding CV trên train; không đọc validation hay final test."""
+    config = config or Phase3Config()
+    data = load_phase3_dataset(dataset_path)
+    train = data[data["split"].eq("train")].copy()
+    columns = list(columns) if columns else feature_columns(data)
+    folds = []
+    for fold, train_index, validation_index in expanding_date_folds(train, config):
+        fold_train, fold_validation = train.loc[train_index], train.loc[validation_index]
+        _, predicted, probabilities = _fit_predict(
+            model_name, fold_train, fold_validation, columns, config
+        )
+        metrics = classification_metrics(fold_validation["target"], predicted, probabilities)
+        metrics.update(baseline_comparison(fold_train, fold_validation, metrics))
+        folds.append({"fold": fold, **metrics})
+    table = pd.DataFrame(folds)
+    mean_skill = float(table["log_loss_skill_vs_symbol_prior"].mean())
+    positive_share = float((table["log_loss_skill_vs_symbol_prior"] > 0).mean())
+    bacc_gap = float(
+        (table["balanced_accuracy"] - table["symbol_prior_balanced_accuracy"]).mean()
+    )
+    reasons = []
+    if mean_skill <= TRAIN_CV_GATE["min_mean_log_loss_skill"]:
+        reasons.append("mean_log_loss_skill_not_positive")
+    if positive_share < TRAIN_CV_GATE["min_positive_skill_fold_share"]:
+        reasons.append("too_few_folds_beat_symbol_prior")
+    if TRAIN_CV_GATE["balanced_accuracy_must_beat_prior"] and bacc_gap <= 0:
+        reasons.append("balanced_accuracy_not_above_symbol_prior")
+    payload = {
+        "model": model_name, "config": config.to_dict(), "feature_columns": columns,
+        "cv_folds": folds, "mean_log_loss_skill_vs_symbol_prior": mean_skill,
+        "positive_skill_fold_share": positive_share,
+        "mean_balanced_accuracy_gap_vs_symbol_prior": bacc_gap,
+        "gate": TRAIN_CV_GATE, "gate_passed": not reasons, "rejection_reasons": reasons,
+        "validation_read": False, "final_test_read": False,
+        "dataset_sha256": hashlib.sha256(Path(dataset_path).read_bytes()).hexdigest(),
+    }
+    output = Path(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    (output / f"{model_name}_train_cv_gate.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return payload
+
+
 def evaluate_phase3(dataset_path: Path, output_dir: Path, model_name: str, config=None):
     config = config or Phase3Config()
     data = load_phase3_dataset(dataset_path)
@@ -96,13 +179,14 @@ def evaluate_phase3(dataset_path: Path, output_dir: Path, model_name: str, confi
         _, predicted, probabilities = _fit_predict(
             model_name, fold_train, fold_validation, columns, config
         )
-        folds.append({"fold": fold, **classification_metrics(
-            fold_validation["target"], predicted, probabilities
-        )})
+        metrics = classification_metrics(fold_validation["target"], predicted, probabilities)
+        metrics.update(baseline_comparison(fold_train, fold_validation, metrics))
+        folds.append({"fold": fold, **metrics})
     model, predicted, probabilities = _fit_predict(model_name, train, validation, columns, config)
     validation_metrics = classification_metrics(validation["target"], predicted, probabilities)
     majority = train["target"].mode().iloc[0]
     validation_metrics["majority_accuracy"] = float((validation["target"] == majority).mean())
+    validation_metrics.update(baseline_comparison(train, validation, validation_metrics))
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
     predictions = validation[["symbol", "date", "target"]].copy()
@@ -123,4 +207,7 @@ def evaluate_phase3(dataset_path: Path, output_dir: Path, model_name: str, confi
     return payload, model
 
 
-__all__ = ["load_phase3_dataset", "expanding_date_folds", "evaluate_phase3"]
+__all__ = [
+    "load_phase3_dataset", "expanding_date_folds", "symbol_prior_probabilities",
+    "baseline_comparison", "TRAIN_CV_GATE", "train_cv_gate", "evaluate_phase3",
+]

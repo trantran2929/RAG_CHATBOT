@@ -75,6 +75,30 @@ def assign_time_split(index: pd.Index, config: Phase2DatasetConfig) -> pd.Series
     return split
 
 
+def market_split_cutoffs(market_index: pd.Index, config: Phase2DatasetConfig):
+    """Ngày bắt đầu validation và final_test, chung cho mọi mã, theo lịch phiên VNINDEX."""
+    dates = pd.DatetimeIndex(pd.to_datetime(market_index)).tz_localize(None).unique().sort_values()
+    reserved = config.validation_days + config.final_test_days
+    if len(dates) <= reserved:
+        raise ValueError("VNINDEX không đủ phiên cho validation/final_test")
+    return dates[-reserved], dates[-config.final_test_days]
+
+
+def assign_market_date_split(index: pd.Index, cutoffs, config: Phase2DatasetConfig) -> pd.Series:
+    validation_start, final_start = cutoffs
+    dates = pd.DatetimeIndex(index)
+    split = pd.Series("train", index=index, dtype="object")
+    split[dates >= validation_start] = "validation"
+    split[dates >= final_start] = "final_test"
+    train_rows = int(split.eq("train").sum())
+    if train_rows < config.min_train_rows:
+        raise ValueError(
+            "không đủ hàng train sau feature warm-up: "
+            f"cần ít nhất {config.min_train_rows}, hiện có {train_rows}"
+        )
+    return split
+
+
 def build_symbol_dataset(
     symbol: str,
     stock_ohlcv: pd.DataFrame,
@@ -82,6 +106,7 @@ def build_symbol_dataset(
     config: Phase2DatasetConfig,
     *,
     include_final_targets: bool = False,
+    split_cutoffs=None,
 ) -> pd.DataFrame:
     stock = clean_ohlcv(stock_ohlcv, f"{symbol}_ohlcv")
     stock_features = build_stock_features(stock)
@@ -90,15 +115,22 @@ def build_symbol_dataset(
     dataset = stock_features.join(market_features).join(target)
     dataset.insert(0, "symbol", str(symbol).strip().upper())
     dataset.insert(1, "date", dataset.index)
-    dataset["split"] = assign_time_split(dataset.index, config)
+    if config.split_mode == "market_dates":
+        if split_cutoffs is None:
+            split_cutoffs = market_split_cutoffs(clean_ohlcv(market_ohlcv, "market_ohlcv").index, config)
+    else:
+        dataset["split"] = assign_time_split(dataset.index, config)
     feature_columns = list(STOCK_FEATURE_COLUMNS) + list(MARKET_FEATURE_COLUMNS)
     numeric_features = [c for c in feature_columns if c != "market_regime"]
     dataset[numeric_features] = dataset[numeric_features].replace([np.inf, -np.inf], np.nan)
     dataset = dataset.dropna(subset=numeric_features + ["market_regime", "target"])
     if dataset.empty:
         raise ValueError(f"{symbol}: không còn hàng sau feature warm-up")
-    # Re-assign after warm-up so every symbol retains exactly 125/125 reserved rows.
-    dataset["split"] = assign_time_split(dataset.index, config)
+    if config.split_mode == "market_dates":
+        dataset["split"] = assign_market_date_split(dataset.index, split_cutoffs, config)
+    else:
+        # Re-assign after warm-up so every symbol retains exactly 125/125 reserved rows.
+        dataset["split"] = assign_time_split(dataset.index, config)
     if not include_final_targets:
         final_mask = dataset["split"].eq("final_test")
         dataset.loc[final_mask, ["future_return", "target"]] = [np.nan, pd.NA]
@@ -115,22 +147,41 @@ def build_phase2_dataset(
     *,
     provider: DataProvider = get_prices_df,
     include_final_targets: bool = False,
+    skip_short_history: bool = False,
+    extra_metadata: Optional[Dict[str, object]] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, object]]:
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
     market = provider("VNINDEX", max(900, config.lookback_days))
-    datasets, audits = [], []
+    cutoffs = (
+        market_split_cutoffs(clean_ohlcv(market, "market_ohlcv").index, config)
+        if config.split_mode == "market_dates" else None
+    )
+    datasets, audits, skipped = [], [], {}
     for symbol in config.symbols:
+        # Lỗi provider/mạng luôn raise để danh mục mã không phụ thuộc tình trạng mạng.
         stock = provider(symbol, config.lookback_days)
         audits.append(audit_ohlcv(symbol, stock))
-        datasets.append(
-            build_symbol_dataset(
-                symbol, stock, market, config,
-                include_final_targets=include_final_targets,
+        try:
+            datasets.append(
+                build_symbol_dataset(
+                    symbol, stock, market, config,
+                    include_final_targets=include_final_targets,
+                    split_cutoffs=cutoffs,
+                )
             )
-        )
+        except ValueError as exc:
+            # Mã niêm yết mới (vd. vừa vào VN30) không đủ lịch sử: bỏ qua có ghi nhận,
+            # không tự rút ngắn train/validation của các mã khác.
+            if not skip_short_history:
+                raise
+            skipped[symbol] = str(exc)
+    if not datasets:
+        raise ValueError(f"không mã nào đủ dữ liệu: {skipped}")
     dataset = pd.concat(datasets, ignore_index=True)
     dataset = dataset.sort_values(["date", "symbol"], kind="mergesort").reset_index(drop=True)
+    if dataset.groupby("date")["split"].nunique().gt(1).any() and config.split_mode == "market_dates":
+        raise AssertionError("một ngày thuộc nhiều split")
     audit = pd.DataFrame(audits).sort_values("symbol").reset_index(drop=True)
     dataset_bytes = _stable_csv_bytes(dataset)
     dataset_hash = hashlib.sha256(dataset_bytes).hexdigest()
@@ -141,6 +192,9 @@ def build_phase2_dataset(
         "include_final_targets": bool(include_final_targets),
         "final_targets_masked": not include_final_targets,
         "feature_columns": list(STOCK_FEATURE_COLUMNS) + list(MARKET_FEATURE_COLUMNS),
+        "included_symbols": sorted(dataset["symbol"].unique().tolist()),
+        "skipped_symbols": skipped,
+        **(extra_metadata or {}),
         "row_count": int(len(dataset)),
         "rows_by_split": {str(k): int(v) for k, v in dataset.groupby("split").size().items()},
         "dataset_sha256": dataset_hash,
@@ -191,6 +245,7 @@ def build_phase2_dataset(
 
 
 __all__ = [
-    "audit_ohlcv", "assign_time_split", "build_symbol_dataset",
+    "audit_ohlcv", "assign_time_split", "market_split_cutoffs", "assign_market_date_split",
+    "build_symbol_dataset",
     "build_phase2_dataset",
 ]
