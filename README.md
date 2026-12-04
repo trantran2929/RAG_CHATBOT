@@ -183,3 +183,26 @@ Uses multiple data sources:
 
 Chatbot chạy bằng **agent**: LLM tự gọi các công cụ (tìm tin, giá cổ phiếu,
 dự báo ML, thời tiết, thời gian). Chi tiết, cấu hình và cách bật tool-calling trên vLLM: xem [AGENT.md](AGENT.md).
+
+## Backend HTTP API
+
+Backend FastAPI cho frontend (vd. Next.js trên Vercel):
+
+```bash
+uvicorn modules.server.app:app --host 0.0.0.0 --port 8080
+# tài liệu tương tác: http://localhost:8080/docs
+```
+
+| Endpoint | Mô tả |
+|---|---|
+| `GET /health` | Kiểm tra server |
+| `POST /chat` | `{message, session_id?, history?}` → `{session_id, answer, mode, sources, tool_calls}`; lịch sử lưu trong Redis theo `session_id` |
+| `DELETE /chat/{session_id}` | Xoá lịch sử phiên |
+| `GET /stocks/{symbol}/quote` | Giá hiện tại (JSON) |
+| `GET /stocks/{symbol}/history?days=30` | Lịch sử giá |
+| `GET /stocks/{symbol}/forecast` | Dự báo phiên kế tiếp từ mô hình ML |
+| `GET /market/indices?codes=VNINDEX,VN30,HNX,UPCOM` | Các chỉ số thị trường |
+
+Cấu hình: `CORS_ORIGINS` (thêm domain Vercel), `API_KEY` (bắt buộc header `X-API-Key`).
+Vercel chỉ host frontend; backend này cùng Qdrant, Redis, model embedding và vLLM chạy trên
+máy riêng (VPS/GPU) và cần URL HTTPS công khai để frontend gọi tới.

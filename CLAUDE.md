@@ -17,6 +17,7 @@ pipeline ML dự báo/tín hiệu giao dịch.
 - `modules/ML/`: SARIMAX, dataset/feature/backtest và các phase 1–4
   (`run_phase*.py`). Kết quả và config đã khóa nằm ở `models/`.
 - `ui/app.py`: giao diện Streamlit (`python main.py`).
+- `modules/server/app.py`: backend FastAPI cho frontend (`uvicorn modules.server.app:app`).
 - Hạ tầng: `docker compose up -d` (Redis, Qdrant, ingestion).
 
 ## Lệnh thường dùng
