@@ -7,9 +7,10 @@ type TileLike = { symbol: string; sector?: string | null; x: number; z: number; 
 // Từ khóa nói (đã bỏ dấu) -> tên ngành như backend trả về trong trường `sector`.
 const SECTOR_WORDS: [RegExp, string][] = [
   [/ngan hang|bank/, "Ngân hàng"],
-  [/bat dong san|dia oc|nha dat|bds/, "Bất động sản"],
+  [/bat dong san|dia oc|nha dat|bds|du lich/, "Bất động sản, du lịch"],
   [/chung khoan|cong ty chung khoan/, "Chứng khoán"],
-  [/thep|vat lieu|cao su/, "Thép, vật liệu"],
+  [/thep|vat lieu/, "Thép, vật liệu"],
+  [/cao su|khu cong nghiep/, "Cao su, khu công nghiệp"],
   [/dau khi|xang dau|nang luong|khi dot/, "Dầu khí, năng lượng"],
   [/ban le|tieu dung|thuc pham|sua/, "Tiêu dùng, bán lẻ"],
   [/cong nghe|phan mem/, "Công nghệ"],

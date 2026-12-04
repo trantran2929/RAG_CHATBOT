@@ -27,6 +27,12 @@ class ContextTests(unittest.TestCase):
         self.assertEqual((ctx["advancers"], ctx["decliners"]), (1, 3))
         self.assertEqual(explain.sector_of("XYZ"), "Khác")
 
+    def test_current_vn30_members_have_a_sector(self):
+        vn30 = ["ACB", "BID", "BSR", "CTG", "FPT", "GAS", "GVR", "HDB", "HPG", "LPB", "MBB", "MCH",
+                "MSN", "MWG", "SAB", "SHB", "SSB", "SSI", "STB", "TCB", "TCX", "VCB", "VHM", "VIB",
+                "VIC", "VJC", "VNM", "VPB", "VPL", "VRE"]
+        self.assertEqual([s for s in vn30 if explain.sector_of(s) == "Khác"], [])
+
     def test_prompt_contains_data_and_llm_text_is_returned(self):
         prompts = []
 
