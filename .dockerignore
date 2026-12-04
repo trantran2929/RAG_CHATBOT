@@ -1,0 +1,14 @@
+# Không đưa secret và file nặng không cần vào image Docker.
+.env
+.env.*
+!.env.example
+deploy/.env
+.git
+.venv
+venv
+__pycache__
+*.pyc
+*.log
+*.ipynb
+web
+.claude

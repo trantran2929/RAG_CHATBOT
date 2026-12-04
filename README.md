@@ -232,8 +232,9 @@ python main.py
 | `POST /portfolio/analyze` | Lãi lỗ, tỷ trọng và cảnh báo tập trung của danh mục |
 
 Bảo mật: đặt `API_KEY` để bắt buộc header `X-API-Key`; thêm domain frontend vào `CORS_ORIGINS`.
-Khi deploy frontend lên Vercel, backend cùng Qdrant, Redis, model embedding và vLLM vẫn chạy trên
-máy riêng và cần URL HTTPS công khai (xem [web/README.md](web/README.md)).
+Khi deploy frontend lên Vercel, backend cùng Qdrant, Redis và model embedding vẫn chạy trên
+máy riêng và cần URL HTTPS công khai. Hướng dẫn deploy miễn phí (Vercel + Gemini API free +
+máy Windows qua Tailscale Funnel hoặc Oracle Cloud Always Free): [deploy/README.md](deploy/README.md).
 
 ---
 

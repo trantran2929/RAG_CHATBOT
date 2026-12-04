@@ -1,0 +1,8 @@
+# Reverse proxy HTTPS cho backend. Caddy tự xin chứng chỉ Let's Encrypt cho API_DOMAIN
+# (cần cổng 80 và 443 mở từ Internet và DNS của domain trỏ về IP máy này).
+{$API_DOMAIN} {
+	reverse_proxy server:8080 {
+		# Đẩy từng sự kiện SSE (/live/stream) đi ngay, không gom buffer.
+		flush_interval -1
+	}
+}

@@ -9,6 +9,8 @@ Qdrant, Redis, vLLM và mô hình ML vẫn chạy trên máy riêng; Vercel ch�
 Biến môi trường:
 - CORS_ORIGINS: danh sách origin cho phép, cách nhau dấu phẩy
   (vd. "https://my-app.vercel.app,http://localhost:3000"). Mặc định chỉ localhost:3000.
+- CORS_ORIGIN_REGEX: tùy chọn, regex origin cho phép thêm (vd. các bản preview Vercel
+  "^https://my-app(-[a-z0-9-]+)?\\.vercel\\.app$").
 - API_KEY: nếu đặt, mọi endpoint trừ /health yêu cầu header "X-API-Key".
 - CHAT_HISTORY_TTL_SEC: thời gian giữ lịch sử hội thoại trong Redis (mặc định 7 ngày).
 
@@ -162,6 +164,7 @@ app = FastAPI(title="Trợ lý tài chính VN", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins(),
+    allow_origin_regex=os.getenv("CORS_ORIGIN_REGEX") or None,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type", "X-API-Key"],
 )

@@ -1,0 +1,108 @@
+# Bản deploy chạy CPU: backend + Redis + Qdrant + ingestion, kèm cách mở ra Internet.
+# Chạy từ thư mục gốc repo:
+#   docker compose -f deploy/docker-compose.yml up -d --build
+# (Compose tự đọc deploy/.env vì nằm cạnh file này.)
+# Mở ra Internet có HTTPS:
+#   - VPS có IP công khai (Oracle Cloud): thêm --profile caddy
+#   - Máy cá nhân sau NAT (Windows): dùng Tailscale Funnel trên máy, xem deploy/README.md
+# Hướng dẫn đầy đủ: deploy/README.md
+
+name: chatbot
+
+x-app-env: &app-env
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  QDRANT_HOST: qdrant
+  QDRANT_PORT: "6333"
+  MODELS_DIR: /app/models
+  HF_HOME: /hf-cache
+  MODEL_DEVICE: cpu
+  PYTHONUNBUFFERED: "1"
+  DEBUG_MODE: "0"
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    # Chỉ mở cho chính máy này (xem dashboard qua http://localhost:6333/dashboard
+    # hoặc SSH tunnel), không mở ra Internet.
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
+  ingestion:
+    build:
+      context: ..
+      dockerfile: modules/ingestion/Dockerfile
+      args:
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
+    env_file: .env
+    environment:
+      <<: *app-env
+      RERANKER_ENABLED: "0"   # ingestion không rerank, bớt ~2GB RAM
+    volumes:
+      - hf_cache:/hf-cache
+      - ml_models:/app/models
+    depends_on:
+      - redis
+      - qdrant
+    restart: unless-stopped
+
+  server:
+    build:
+      context: ..
+      dockerfile: modules/server/Dockerfile
+    env_file: .env
+    environment:
+      <<: *app-env
+      SENTIMENT_ENABLED: "0"  # sentiment đã tính lúc ingest, backend chỉ đọc lại
+    # 127.0.0.1: chỉ Tailscale Funnel/Caddy trên máy này gọi được, không lộ cổng 8080.
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - hf_cache:/hf-cache
+      - ml_models:/app/models
+    depends_on:
+      - redis
+      - qdrant
+    restart: unless-stopped
+
+  caddy:
+    profiles: ["caddy"]
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Đặt API_DOMAIN trong deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - server
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  qdrant_data:
+    # Trên máy đã chạy docker-compose.yml gốc, đặt QDRANT_VOLUME=redis-stack_qdrant_data
+    # trong deploy/.env để dùng lại tin đã nạp thay vì crawl lại từ đầu.
+    name: ${QDRANT_VOLUME:-chatbot_qdrant_data}
+  hf_cache:
+  ml_models:
+  caddy_data:
+  caddy_config:
