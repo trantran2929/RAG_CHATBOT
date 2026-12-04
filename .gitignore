@@ -7,3 +7,6 @@ __pycache__/
 # Claude Code (máy cá nhân)
 .claude/settings.local.json
 CLAUDE.local.md
+
+# Log chạy local
+*.log

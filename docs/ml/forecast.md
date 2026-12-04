@@ -22,7 +22,8 @@ Chi tiết quan trọng:
   Qdrant lỗi thì train SARIMAX chỉ dùng giá, không làm hỏng API.
 - **Grid SARIMAX** mặc định `p,q ≤ 2`. Model fit trên `RangeIndex`, ngày thật giữ trong metadata.
 - **`trade_signal`** (`signal_from_return`): BUY/SELL chỉ khi return dự báo vượt 35 bps phí + 15 bps đệm,
-  còn lại là NO_TRADE. Formatter hiển thị là "Tín hiệu sau ngưỡng chi phí".
+  còn lại là NO_TRADE. Vì nghiên cứu không tìm thấy lợi thế giao dịch, formatter chỉ hiển thị
+  "Hướng dự báo: tăng/giảm/chưa rõ", không in BUY/SELL.
 - **Freshness**: metadata có `schema_version`, `last_train_date`, `holdout` (rmse, mae, directional accuracy).
   Model thiếu metadata, sai schema hoặc cũ hơn phiên gần nhất sẽ tự train lại.
 - **Ghi file an toàn**: ghi ra file tạm rồi `os.replace`. Docker mount `./models:/app/models`.

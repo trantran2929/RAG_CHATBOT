@@ -80,6 +80,7 @@ Combines multiple retrieval techniques:
 
 Đổi model embedding (biến `EMBEDDING_MODEL`) thì phải tạo lại collection:
 `python -m modules.ingestion.reindex --yes` (tự sao lưu và embed lại dữ liệu đang có).
+Lịch crawl CafeF và cách nạp dữ liệu: xem [docs/ingestion.md](docs/ingestion.md).
 
 👉 This hybrid approach significantly improves retrieval accuracy compared to using a single retrieval method.
 
