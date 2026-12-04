@@ -55,3 +55,9 @@ export const analyzePortfolio = (holdings: Holding[], summary = false) =>
     method: "POST",
     body: JSON.stringify({ holdings, summary }),
   });
+
+export const askChat = (message: string, sessionId?: string) =>
+  call<{ session_id: string; answer: string; mode: string }>("/chat", {
+    method: "POST",
+    body: JSON.stringify({ message, session_id: sessionId }),
+  });

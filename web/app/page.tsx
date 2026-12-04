@@ -6,9 +6,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AlertFeed from "@/components/AlertFeed";
 import PortfolioPanel from "@/components/PortfolioPanel";
 import TickerPanel from "@/components/TickerPanel";
+import VoiceBar from "@/components/VoiceBar";
 import { fetchVn30, liveStreamUrl, type Vn30Snapshot } from "@/lib/api";
 import { activePulses, latestMoveFor, mergeAlerts, shouldNotify, type MoveExplanation, type NewsAlert } from "@/lib/live";
 import { layoutTiles, type Vn30Item } from "@/lib/mapLayout";
+import { focusTarget, type Focus } from "@/lib/voice";
 
 const Vn30Map = dynamic(() => import("@/components/Vn30Map"), { ssr: false });
 
@@ -25,6 +27,7 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [showPortfolio, setShowPortfolio] = useState(false);
+  const [voiceFocus, setVoiceFocus] = useState<Focus | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [liveState, setLiveState] = useState<LiveState>("connecting");
   const [alerts, setAlerts] = useState<NewsAlert[]>([]);
@@ -95,6 +98,13 @@ export default function Home() {
   const tiles = useMemo(() => layoutTiles(items), [items]);
   const pulses = useMemo(() => activePulses(alerts, now), [alerts, now]);
   const tile = tiles.find((t) => t.symbol === selected) ?? null;
+  // Chỉ tính lại điểm bay khi câu hỏi đổi, không phải mỗi lần giá cập nhật.
+  const tilesRef = useRef(tiles);
+  tilesRef.current = tiles;
+  const cameraFocus = useMemo(
+    () => (voiceFocus ? focusTarget(tilesRef.current, voiceFocus.symbols) : null),
+    [voiceFocus],
+  );
   const updated = meta.updated_at
     ? new Date(meta.updated_at).toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
     : null;
@@ -120,7 +130,9 @@ export default function Home() {
           <p className="error">Backend trả về danh sách VN30 rỗng.</p>
         )}
       </div>
-      <Vn30Map tiles={tiles} selected={selected} onSelect={(s) => { setShowPortfolio(false); setSelected(s); }} pulses={pulses} />
+      <Vn30Map tiles={tiles} selected={selected} onSelect={(s) => { setShowPortfolio(false); setSelected(s); }}
+        pulses={pulses} focus={cameraFocus} highlighted={voiceFocus?.symbols} />
+      <VoiceBar items={items} onFocus={(f) => { setVoiceFocus(f); if (f?.symbols.length === 1) { setShowPortfolio(false); setSelected(f.symbols[0]); } }} />
       <AlertFeed
         alerts={alerts}
         moves={moves}

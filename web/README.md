@@ -26,6 +26,12 @@ Frontend hiển thị rổ VN30 dạng khối 3D:
   trung (một mã > 30%, một ngành > 50%, ít hơn 3 mã) theo giá trực tiếp, và LLM viết tóm tắt phiên
   khi bấm nút. Không phải khuyến nghị mua/bán hay cơ cấu danh mục.
 
+- **Hỏi bằng giọng nói**: bấm 🎤 ở thanh dưới cùng và hỏi tiếng Việt, vd "ngân hàng hôm nay sao?".
+  Câu hỏi nhắc tới mã hoặc ngành thì camera bay tới nhóm đó và các ô sáng lên; câu trả lời của chatbot
+  hiện ra và được đọc bằng giọng tiếng Việt (tắt bằng nút 🔊). Nhận giọng nói dùng Web Speech API,
+  chạy trên Chrome/Edge (âm thanh được trình duyệt gửi tới dịch vụ nhận dạng của Google/Microsoft);
+  Firefox chỉ có ô gõ. Giọng đọc cần máy có giọng tiếng Việt (Windows: Settings → Time & language → Speech).
+
 Dữ liệu lấy từ backend FastAPI (`modules/server/app.py`): `GET /market/vn30`,
 `GET /live/stream` (SSE: sự kiện `vn30`, `alert`, `move`, `status`), `GET /news/alerts`,
 `GET /stocks/{mã}/explain-move`, `POST /portfolio/analyze`,
@@ -61,4 +67,5 @@ cũng đọc được. Nó chỉ chặn được gọi ngẫu nhiên, không ph�
 - `lib/live.ts`: hàm thuần cho cảnh báo (gộp, lọc theo mã theo dõi, ô nhấp nháy), có test.
 - `components/AlertFeed.tsx`: khung tin mới theo mã.
 - `components/PortfolioPanel.tsx`, `lib/portfolio.ts`: danh mục ảo (hàm thuần có test).
+- `components/VoiceBar.tsx`, `lib/voice.ts`: hỏi đáp giọng nói, nhận ra mã/ngành, điểm bay camera (có test).
 - `public/fonts/label-bold.ttf`: DejaVu Sans Bold (giấy phép DejaVu, dùng tự do), cắt còn ký tự ASCII cho nhãn 3D.

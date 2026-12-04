@@ -2,6 +2,7 @@
 
 export type Vn30Item = {
   symbol: string;
+  sector?: string | null;
   close: number | null;
   reference: number | null;
   percent_change: number | null;

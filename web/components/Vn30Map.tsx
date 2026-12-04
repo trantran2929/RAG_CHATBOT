@@ -1,8 +1,8 @@
 "use client";
 
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Billboard, OrbitControls, Text } from "@react-three/drei";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
 import { impactColor, type Direction } from "@/lib/live";
@@ -14,10 +14,36 @@ const WHITE = new THREE.Color("#ffffff");
 // Font cục bộ (DejaVu Sans Bold, chỉ ký tự ASCII) để troika không phải tải font từ CDN.
 const LABEL_FONT = "/fonts/label-bold.ttf";
 
-function TileBox({ tile, selected, pulse, onSelect }: {
+type CameraFocus = { target: [number, number, number]; camera: [number, number, number] } | null;
+
+/** Bay camera tới nhóm ô đang được hỏi trong ~1,5 giây, sau đó trả quyền xoay cho người dùng. */
+function CameraRig({ focus }: { focus: CameraFocus }) {
+  const { camera, controls } = useThree();
+  const remaining = useRef(0);
+  const target = useRef(new THREE.Vector3());
+  const position = useRef(new THREE.Vector3());
+  useEffect(() => {
+    if (!focus) return;
+    target.current.set(...focus.target);
+    position.current.set(...focus.camera);
+    remaining.current = 1.5;
+  }, [focus]);
+  useFrame((_, delta) => {
+    if (remaining.current <= 0) return;
+    remaining.current -= delta;
+    const k = Math.min(1, delta * 3);
+    camera.position.lerp(position.current, k);
+    const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
+    if (orbit) { orbit.target.lerp(target.current, k); orbit.update(); }
+  });
+  return null;
+}
+
+function TileBox({ tile, selected, pulse, highlighted, onSelect }: {
   tile: Tile;
   selected: boolean;
   pulse?: Pulse;
+  highlighted: boolean;
   onSelect: (symbol: string) => void;
 }) {
   const [hover, setHover] = useState(false);
@@ -46,6 +72,9 @@ function TileBox({ tile, selected, pulse, onSelect }: {
     if (pulse && Date.now() < pulse.untilMs) {
       mat.emissive.set(impactColor(pulse.direction));
       mat.emissiveIntensity = 0.15 + 0.55 * Math.abs(Math.sin(clock.elapsedTime * 3));
+    } else if (highlighted) {
+      mat.emissive.copy(WHITE);
+      mat.emissiveIntensity = 0.08 + 0.14 * Math.abs(Math.sin(clock.elapsedTime * 2));
     } else {
       mat.emissive.copy(WHITE);
       mat.emissiveIntensity = selected ? 0.25 : hover ? 0.15 : 0;
@@ -80,11 +109,13 @@ function TileBox({ tile, selected, pulse, onSelect }: {
   );
 }
 
-export default function Vn30Map({ tiles, selected, onSelect, pulses }: {
+export default function Vn30Map({ tiles, selected, onSelect, pulses, focus, highlighted }: {
   tiles: Tile[];
   selected: string | null;
   onSelect: (symbol: string) => void;
   pulses?: Map<string, Pulse>;
+  focus?: CameraFocus;
+  highlighted?: string[];
 }) {
   return (
     <Canvas camera={{ position: [10, 13, 15], fov: 45 }} shadows>
@@ -96,8 +127,10 @@ export default function Vn30Map({ tiles, selected, onSelect, pulses }: {
         <meshStandardMaterial color="#111827" />
       </mesh>
       {tiles.map((t) => (
-        <TileBox key={t.symbol} tile={t} selected={t.symbol === selected} pulse={pulses?.get(t.symbol)} onSelect={onSelect} />
+        <TileBox key={t.symbol} tile={t} selected={t.symbol === selected} pulse={pulses?.get(t.symbol)}
+          highlighted={highlighted?.includes(t.symbol) ?? false} onSelect={onSelect} />
       ))}
+      <CameraRig focus={focus ?? null} />
       <OrbitControls makeDefault maxPolarAngle={Math.PI / 2.2} minDistance={6} maxDistance={30} />
     </Canvas>
   );

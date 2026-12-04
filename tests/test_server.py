@@ -145,6 +145,7 @@ class ServerTests(unittest.TestCase):
             second = self.client.get("/market/vn30").json()
         item = first["items"][0]
         self.assertEqual(item["symbol"], "FPT")
+        self.assertEqual(item["sector"], "Công nghệ")
         self.assertEqual(item["trading_value"], 100000.0)
         self.assertEqual(item["trading_date"], "2026-12-04T00:00:00")
         self.assertEqual(first, second)
