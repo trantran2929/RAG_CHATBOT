@@ -2,7 +2,7 @@
 
 Dataset v2 (8 năm, rổ VN30):
 
-    python -m modules.ML.run_phase2_dataset --universe VN30 --lookback-days 2920 \
+    python -m modules.ML.research.dataset.run_build --universe VN30 --lookback-days 2920 \
         --validation-days 250 --final-test-days 250 --skip-short-history \
         --output-dir models/phase2_v2
 """
@@ -10,8 +10,8 @@ Dataset v2 (8 năm, rổ VN30):
 import argparse
 from pathlib import Path
 
-from modules.ML.phase2_config import Phase2DatasetConfig
-from modules.ML.phase2_dataset import build_phase2_dataset
+from modules.ML.research.dataset.config import Phase2DatasetConfig
+from modules.ML.research.dataset.builder import build_phase2_dataset
 from modules.api.stock_api import get_time_vn
 
 

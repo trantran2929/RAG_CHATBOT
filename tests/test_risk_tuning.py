@@ -3,8 +3,8 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from modules.ML.backtest_config import BacktestConfig
-from modules.ML.risk_tuning import (
+from modules.ML.research.phase1.backtest_config import BacktestConfig
+from modules.ML.research.phase1.risk_tuning import (
     apply_config_to_validation,
     candidate_configs,
     tune_risk_filter,

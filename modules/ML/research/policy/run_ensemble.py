@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from modules.ML.phase4_ensemble import evaluate_ensemble_candidates
+from modules.ML.research.policy.ensemble import evaluate_ensemble_candidates
 
 
 def main():

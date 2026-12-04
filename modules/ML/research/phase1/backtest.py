@@ -3,27 +3,26 @@
 import os
 from typing import Dict, Optional
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
 from modules.api.stock_api import get_close_series
-from modules.ML.backtest_config import BacktestConfig
-from modules.ML.metrics import mae, rmse
-from modules.ML.pipeline import (
+from modules.ML.research.phase1.backtest_config import BacktestConfig
+from modules.ML.forecast.metrics import mae, rmse
+from modules.ML.forecast.pipeline import (
     _align_exog_to_y,
     _apply_scaler,
     _signal_threshold_return,
     _standardize_df,
     signal_from_return,
 )
-from modules.ML.predictors.sarimax_exog import arima_select_fit
-from modules.ML.risk_features import (
+from modules.ML.forecast.sarimax import arima_select_fit
+from modules.ML.research.phase1.risk_features import (
     build_risk_features,
     fit_volatility_threshold,
     label_market_regime,
 )
-from modules.ML.risk_filter import apply_risk_filter, shock_cooldown_mask
+from modules.ML.research.phase1.risk_filter import apply_risk_filter, shock_cooldown_mask
 
 
 _VALID_SEGMENTS = {"all", "validation", "final_test"}
@@ -447,12 +446,3 @@ def print_backtest_report(result: pd.DataFrame) -> None:
         print(f"Raw max drawdown: {raw.get('max_drawdown'):.2%}")
         print(f"Filtered max drawdown: {filtered.get('max_drawdown'):.2%}")
         print(f"Filter report: {metrics.get('filter_report')}")
-
-
-def plot_prediction(df: pd.DataFrame):
-    plt.figure(figsize=(12, 5))
-    plt.plot(df.index, df["actual"], label="Actual return")
-    plt.plot(df.index, df["pred"], label="Predicted return")
-    plt.legend()
-    plt.title("Walk-forward predicted vs actual returns")
-    plt.show()

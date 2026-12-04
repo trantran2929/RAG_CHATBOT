@@ -9,8 +9,8 @@ from typing import Callable, Dict, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from modules.ML.phase2_config import Phase2DatasetConfig
-from modules.ML.phase2_features import (
+from modules.ML.research.dataset.config import Phase2DatasetConfig
+from modules.ML.research.dataset.features import (
     MARKET_FEATURE_COLUMNS,
     STOCK_FEATURE_COLUMNS,
     build_market_features,

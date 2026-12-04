@@ -5,7 +5,7 @@ from typing import List
 
 import pandas as pd
 
-from modules.ML.backtest_config import BacktestConfig
+from modules.ML.research.phase1.backtest_config import BacktestConfig
 
 
 @dataclass(frozen=True)

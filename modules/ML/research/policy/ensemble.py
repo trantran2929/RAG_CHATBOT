@@ -10,9 +10,9 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from modules.ML.phase3_evaluation import load_phase3_dataset
-from modules.ML.phase3_models import LABELS
-from modules.ML.phase4_policy import evaluate_policy, probability_to_signal
+from modules.ML.research.classifiers.evaluation import load_phase3_dataset
+from modules.ML.research.classifiers.models import LABELS
+from modules.ML.research.policy.policy import evaluate_policy, probability_to_signal
 
 
 ENSEMBLE_WEIGHTS = (0.15, 0.25, 0.35)

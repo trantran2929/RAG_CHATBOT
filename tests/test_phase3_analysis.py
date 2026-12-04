@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from modules.ML.phase3_analysis import expected_calibration_error, multiclass_brier
+from modules.ML.research.classifiers.analysis import expected_calibration_error, multiclass_brier
 
 
 class Phase3AnalysisTests(unittest.TestCase):

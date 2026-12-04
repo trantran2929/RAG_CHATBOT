@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from modules.ML.phase3_selection import compare_and_lock
+from modules.ML.research.classifiers.selection import compare_and_lock
 
 
 def main():

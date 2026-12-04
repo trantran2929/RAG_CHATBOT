@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from modules.ML.phase4_oof_diagnostics import run_oof_diagnostics
+from modules.ML.research.policy.oof_diagnostics import run_oof_diagnostics
 
 
 def main():

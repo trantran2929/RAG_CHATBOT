@@ -5,7 +5,7 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from modules.ML.pipeline import (
+from modules.ML.forecast.pipeline import (
     MODEL_SCHEMA_VERSION,
     _build_exog_row_for_forecast,
     _fit_autoreg_returns,
@@ -14,8 +14,8 @@ from modules.ML.pipeline import (
     is_vn_holiday,
     signal_from_return,
 )
-from modules.ML.backtest import backtest_gap_model
-from modules.ML.backtest_config import BacktestConfig
+from modules.ML.research.phase1.backtest import backtest_gap_model
+from modules.ML.research.phase1.backtest_config import BacktestConfig
 from modules.api.stock_api import _stock_prices_to_vnd
 
 
@@ -74,8 +74,8 @@ class MLPipelineTests(unittest.TestCase):
         idx = pd.bdate_range("2025-01-01", periods=180)
         returns = 0.0005 + 0.005 * np.sin(np.arange(180) / 7)
         close = pd.Series(40_000 * np.exp(np.cumsum(returns)), index=idx)
-        with patch("modules.ML.backtest.get_close_series", return_value=close), patch(
-            "modules.ML.backtest._fit_predict_fold", return_value=0.001
+        with patch("modules.ML.research.phase1.backtest.get_close_series", return_value=close), patch(
+            "modules.ML.research.phase1.backtest._fit_predict_fold", return_value=0.001
         ):
             result = backtest_gap_model("FPT", test_days=10, use_exog=False)
         self.assertEqual(len(result), 10)
@@ -95,8 +95,8 @@ class MLPipelineTests(unittest.TestCase):
             index=idx,
         )
         config = BacktestConfig(validation_days=60, final_test_days=40)
-        with patch("modules.ML.backtest.get_close_series", return_value=close), patch(
-            "modules.ML.backtest._fit_predict_fold", return_value=0.001
+        with patch("modules.ML.research.phase1.backtest.get_close_series", return_value=close), patch(
+            "modules.ML.research.phase1.backtest._fit_predict_fold", return_value=0.001
         ):
             validation = backtest_gap_model(
                 "FPT",
@@ -131,8 +131,8 @@ class MLPipelineTests(unittest.TestCase):
         )
         start_date = idx[-10].date().isoformat()
         end_date = idx[-6].date().isoformat()
-        with patch("modules.ML.backtest.get_close_series", return_value=close), patch(
-            "modules.ML.backtest._fit_predict_fold", return_value=0.001
+        with patch("modules.ML.research.phase1.backtest.get_close_series", return_value=close), patch(
+            "modules.ML.research.phase1.backtest._fit_predict_fold", return_value=0.001
         ):
             result = backtest_gap_model(
                 "FPT",
@@ -151,7 +151,7 @@ class MLPipelineTests(unittest.TestCase):
             50_000 * np.exp(np.cumsum(np.full(len(idx), 0.001))),
             index=idx,
         )
-        with patch("modules.ML.backtest.get_close_series", return_value=close):
+        with patch("modules.ML.research.phase1.backtest.get_close_series", return_value=close):
             with self.assertRaises(ValueError):
                 backtest_gap_model(
                     "FPT",
@@ -183,15 +183,15 @@ class MLPipelineTests(unittest.TestCase):
         labeled["high_volatility"] = False
         config = BacktestConfig(validation_days=10, final_test_days=10)
         with patch(
-            "modules.ML.backtest.get_close_series", side_effect=[close, close]
+            "modules.ML.research.phase1.backtest.get_close_series", side_effect=[close, close]
         ), patch(
-            "modules.ML.backtest._fit_predict_fold", return_value=0.01
+            "modules.ML.research.phase1.backtest._fit_predict_fold", return_value=0.01
         ), patch(
-            "modules.ML.backtest.build_risk_features", return_value=risk
+            "modules.ML.research.phase1.backtest.build_risk_features", return_value=risk
         ), patch(
-            "modules.ML.backtest.fit_volatility_threshold", return_value=0.03
+            "modules.ML.research.phase1.backtest.fit_volatility_threshold", return_value=0.03
         ), patch(
-            "modules.ML.backtest.label_market_regime", return_value=labeled
+            "modules.ML.research.phase1.backtest.label_market_regime", return_value=labeled
         ):
             result = backtest_gap_model(
                 "FPT",
@@ -215,8 +215,8 @@ class MLPipelineTests(unittest.TestCase):
         close = pd.Series(50_000 * np.exp(np.arange(400) * 0.001), index=idx)
         risk = pd.DataFrame(index=idx)
         with patch(
-            "modules.ML.backtest.get_close_series", side_effect=[close, close]
-        ), patch("modules.ML.backtest.build_risk_features", return_value=risk):
+            "modules.ML.research.phase1.backtest.get_close_series", side_effect=[close, close]
+        ), patch("modules.ML.research.phase1.backtest.build_risk_features", return_value=risk):
             with self.assertRaises(ValueError):
                 backtest_gap_model(
                     "FPT",
@@ -248,8 +248,8 @@ class MLPipelineTests(unittest.TestCase):
         target_idx = pd.bdate_range(last_idx, periods=2)[-1]
         expected_latest = float(np.log(close.iloc[-1] / close.iloc[-2]))
 
-        with patch("modules.ML.pipeline.build_news_features", return_value=pd.DataFrame()), patch(
-            "modules.ML.pipeline.get_close_series", return_value=close
+        with patch("modules.ML.forecast.pipeline.build_news_features", return_value=pd.DataFrame()), patch(
+            "modules.ML.forecast.pipeline.get_close_series", return_value=close
         ):
             row = _build_exog_row_for_forecast(
                 "FPT",

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ENTRYPOINTS = ("modules.ingestion.scheduler", "modules.ingestion.loader", "modules.ML.pipeline")
+ENTRYPOINTS = ("modules.ingestion.scheduler", "modules.ingestion.loader", "modules.ML.forecast.pipeline")
 # Tên import → tên gói pip; gói kéo theo gián tiếp ghi None.
 PACKAGE_OF = {
     "bs4": "beautifulsoup4", "dotenv": "python-dotenv", "huggingface_hub": "huggingface-hub",

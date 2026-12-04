@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from modules.ML.phase4_diagnostics import run_diagnostics
+from modules.ML.research.policy.diagnostics import run_diagnostics
 
 
 def main():

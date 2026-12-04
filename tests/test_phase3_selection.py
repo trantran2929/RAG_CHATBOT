@@ -1,6 +1,6 @@
 import unittest
 
-from modules.ML.phase3_selection import choose_feature_set
+from modules.ML.research.classifiers.selection import choose_feature_set
 
 
 class Phase3SelectionTests(unittest.TestCase):
