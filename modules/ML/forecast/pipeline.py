@@ -4,6 +4,7 @@ import pandas as pd
 import datetime as dt
 import os
 import pytz
+from statistics import NormalDist
 from typing import Optional, List, Tuple, Dict
 
 from modules.api.stock_api import (
@@ -16,7 +17,7 @@ from modules.api.time_api import get_now
 from modules.ML.forecast.news_features import build_news_features
 from modules.ML.forecast.sarimax import arima_select_fit
 from modules.ML.forecast.registry import save_model_meta, load_model_meta
-from modules.ML.forecast.metrics import rmse as _rmse, mae as _mae
+from modules.ML.forecast.metrics import rmse as _rmse, mae as _mae, ewma_sigma
 from statsmodels.tsa.ar_model import AutoReg
 
 ICT = pytz.timezone("Asia/Ho_Chi_Minh")
@@ -605,66 +606,55 @@ def train_gap_model(symbol: str,
     return fit, meta, eval_report
 
 
-# ====== FORECAST GAP (dùng model đã lưu) ======
+# ====== FORECAST GAP (random walk + khoảng EWMA) ======
+FORECAST_LOOKBACK_DAYS = 365
+EWMA_LAMBDA = 0.94
+FORECAST_MODEL = "random_walk_ewma"
+
+
+def _drop_unfinished_session(close: pd.Series, now: Optional[dt.datetime] = None) -> pd.Series:
+    """Bỏ nến của hôm nay nếu phiên chưa đóng cửa (trước 15:00 giờ VN)."""
+    if close.empty:
+        return close
+    now = (now or get_now()).astimezone(ICT)
+    last_day = pd.Timestamp(close.index[-1]).date()
+    if last_day == now.date() and now.time() < dt.time(15, 0):
+        return close.iloc[:-1]
+    return close
+
+
 def forecast_gap(symbol: str, alpha: float = 0.10):
     """
-    Load model 'gap' và dự báo log-return tiếp theo + CI.
-    Nếu model chưa tồn tại -> tự train rồi chạy lại.
+    Dự báo log-return đóng cửa phiên kế tiếp + khoảng (1 - alpha).
+
+    Đánh giá walk-forward trên VN30 (docs/ml/forecast-eval.md) cho thấy SARIMAX thua
+    dự báo "giá giữ nguyên", nên mean = 0. Khoảng lấy ±z·σ với σ là EWMA (λ = 0,94)
+    của return trong 365 ngày gần nhất, phương pháp có interval score tốt nhất.
     """
     sym = symbol.upper()
 
-    current_prices = get_prices_df(sym, days=10)
-    if current_prices.empty:
-        raise ValueError(f"Không có dữ liệu giá hiện tại cho {sym}.")
-    latest_market_date = pd.Timestamp(current_prices.index[-1]).date()
+    close = get_close_series(sym, days=FORECAST_LOOKBACK_DAYS)
+    if close is None or len(close) < 30:
+        raise ValueError(f"Không đủ dữ liệu giá cho {sym}.")
+    close = _drop_unfinished_session(close)
+    returns = _to_returns(close)
+    sigma = ewma_sigma(returns.to_numpy(dtype="float64"), EWMA_LAMBDA)
+    if not np.isfinite(sigma) or sigma <= 0:
+        raise ValueError(f"Không ước lượng được biến động cho {sym}.")
 
-    fit, meta = load_model_meta(sym, "gap")
-    if fit is None or _model_is_stale(meta, latest_market_date):
-        # train mới, nhận về (fit_trained, meta_trained, eval_report)
-        fit_trained, meta_trained, _ = train_gap_model(sym, lookback_days=365)
-        # sau train_gap_model đã save xuống ổ đĩa rồi,
-        # nên ta load lại để chắc chắn đồng bộ
-        fit, meta = load_model_meta(sym, "gap")
-        # nếu vẫn None thì coi như lỗi nghiêm trọng
-        if fit is None:
-            raise RuntimeError("Không thể load model sau khi train.")
+    z = NormalDist().inv_cdf(1.0 - alpha / 2.0)
+    mean = 0.0
+    ci_lo, ci_hi = mean - z * sigma, mean + z * sigma
 
-    use_exog   = bool(meta.get("use_exog"))
-    feat_cols  = meta.get("feature_cols", [])
-    scaler     = meta.get("scaler", {})
-    add_index  = meta.get("add_index", ["VNINDEX","VN30"])
-
-    X1 = None
-    if use_exog and feat_cols:
-        last_idx = pd.Timestamp(meta["last_train_date"])
-        target_idx = pd.Timestamp(next_trading_day(last_idx.date()))
-        X1 = _build_exog_row_for_forecast(
-            sym,
-            last_idx,
-            feat_cols,
-            add_index,
-            scaler,
-            target_idx=target_idx,
-        )
-
-    fc = fit.get_forecast(steps=1, exog=X1)
-    pm = fc.predicted_mean
-    if hasattr(pm, "iloc"):
-        mean = float(pm.iloc[0])
-    else:
-        mean = float(np.asarray(pm).ravel()[0])
-
-    ci_df = fc.conf_int(alpha=alpha)
-    arr = np.asarray(ci_df.values).reshape(-1)
-    ci_lo, ci_hi = float(arr[0]), float(arr[-1])
-
-    last_close = float(current_prices["close"].iloc[-1])
+    last_close = float(close.iloc[-1])
+    latest_market_date = pd.Timestamp(close.index[-1]).date()
 
     trade_signal = signal_from_return(mean)
     return {
         "symbol": sym,
         "gap_ret_mean": mean,
         "gap_ret_ci": [ci_lo, ci_hi],
+        "gap_ret_sigma": sigma,
         "last_close": last_close,
         "trade_signal": trade_signal,
         "signal_threshold_return": _signal_threshold_return(),
@@ -677,9 +667,10 @@ def forecast_gap(symbol: str, alpha: float = 0.10):
         "target_definition": "next_session_close_to_close_log_return",
         "signal_timing": "after_close_t_for_session_t_plus_1",
         "forecast_target_date": next_trading_day(latest_market_date).isoformat(),
-        "use_exog": use_exog,
-        "model_trained_through": meta.get("last_train_date"),
-        "model_schema_version": meta.get("schema_version"),
+        "use_exog": False,
+        "model": FORECAST_MODEL,
+        "model_trained_through": latest_market_date.isoformat(),
+        "model_schema_version": MODEL_SCHEMA_VERSION,
     }
 
 
@@ -871,8 +862,9 @@ def predict_next_session(symbol: str, alpha: float = 0.10, source: str = "VCI"):
             "open_direction": close_dir,
             "open_gap_pct": close_return_pct,
             "open_confidence": close_conf,
+            "model": "random walk + biến động EWMA",
             "timestamp": get_time_vn(),
-            "note": "SARIMAX dự báo giá đóng cửa phiên kế tiếp; không phải giá mở cửa."
+            "note": "Dự báo giá đóng cửa phiên kế tiếp: giữ giá gần nhất, dải theo biến động EWMA."
         }
 
     intraday = get_intraday_df(sym, source=source, interval="5m", days=1)

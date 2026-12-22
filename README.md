@@ -81,7 +81,7 @@ flowchart LR
 | Máy chủ backend | `modules/server/` | FastAPI: hỏi đáp, giá, VN30, luồng trực tiếp (SSE), cảnh báo tin, giải thích biến động, danh mục |
 | Giao diện web | `web/` | Bản đồ VN30 3D, panel mã, khung tin, danh mục ảo, hỏi bằng giọng nói. Chi tiết: [web/README.md](web/README.md) |
 | Nạp tin | `modules/ingestion/` | Thu thập tin CafeF, tiền xử lý, chống trùng, nạp vào Qdrant; chạy trong Docker. Chi tiết: [docs/ingestion.md](docs/ingestion.md) |
-| Dự báo ML | `modules/ML/forecast/` | SARIMAX/AutoReg dự báo phiên kế tiếp, là phần ML duy nhất chatbot dùng |
+| Dự báo ML | `modules/ML/forecast/` | Dự báo phiên kế tiếp (dải giá 90% theo biến động EWMA, AutoReg trong phiên), là phần ML duy nhất chatbot dùng |
 | Nghiên cứu ML | `modules/ML/research/` | Nghiên cứu tín hiệu giao dịch Pha 1–4, **đã dừng**. Kết quả khóa trong `models/`. Chi tiết: [docs/ml/](docs/ml/README.md) |
 | Triển khai | `deploy/` | Docker Compose, Caddy và cấu hình mẫu để đưa sản phẩm lên mạng. Chi tiết: [deploy/README.md](deploy/README.md) |
 | Giao diện cũ | `ui/app.py` | Giao diện Streamlit đơn giản (`python main.py`) |

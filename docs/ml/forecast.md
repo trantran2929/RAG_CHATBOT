@@ -9,24 +9,25 @@ chỉ là cách đọc dự báo sau ngưỡng chi phí, không phải khuyến 
 | Hàm (`forecast/pipeline.py`) | Làm gì |
 |---|---|
 | `smart_predict(symbol)` | Tự chọn: trong phiên thì gọi `predict_next_step_in_session`, ngoài phiên thì `predict_next_session` |
-| `predict_next_session(symbol)` | SARIMAX dự báo log-return đóng cửa phiên kế tiếp, kèm khoảng bất định và hướng sau ngưỡng chi phí |
+| `predict_next_session(symbol)` | Phiên sáng kế tiếp: gọi `forecast_gap`. Phiên chiều: AutoReg trên dữ liệu buổi sáng |
 | `predict_next_step_in_session(symbol)` | AutoReg trên log-return intraday, dự báo 3 bước tới. Thiếu dữ liệu intraday thì dùng daily và gắn `source_used=daily_fallback`, độ tin cậy thấp |
-| `train_gap_model` / `forecast_gap` | Train và dự báo SARIMAX, lưu vào `models/<MÃ>_gap.pkl|json` |
-| `refresh_stale_models(symbols)` | Ingestion gọi sau mỗi vòng crawl để train lại model cũ |
+| `forecast_gap(symbol)` | Giá đóng cửa phiên kế tiếp: mean = giá gần nhất (random walk), dải 90% = ±1,645·σ EWMA (λ = 0,94) của return 365 ngày. Không cần train hay lưu model |
+| `train_gap_model` | SARIMAX cũ, giữ để nghiên cứu; chatbot không còn gọi (xem [forecast-eval.md](forecast-eval.md)) |
+| `refresh_stale_models(symbols)` | Ingestion gọi sau mỗi vòng crawl; giờ chỉ chạy `forecast_gap` để kiểm tra dữ liệu |
 
 Chi tiết quan trọng:
 
 - **Dữ liệu giá** lấy qua `modules/api/stock_api.py` (Vietcap). Giá cổ phiếu dùng VNĐ, chỉ số dùng điểm.
 - **Lịch giao dịch**: không tạo dòng cuối tuần; ngày nghỉ lấy từ package `holidays` (có fallback cho lễ cố định).
-- **Exog**: feature tin tức/sentiment từ Qdrant (`news_features.py`) và lag giá 1/2/5 phiên, đều `shift(1)`.
-  Qdrant lỗi thì train SARIMAX chỉ dùng giá, không làm hỏng API.
-- **Grid SARIMAX** mặc định `p,q ≤ 2`. Model fit trên `RangeIndex`, ngày thật giữ trong metadata.
+- **Vì sao không dùng SARIMAX**: đánh giá walk-forward 29 mã VN30 × 250 phiên ([forecast-eval.md](forecast-eval.md))
+  cho thấy SARIMAX có RMSE kém hơn dự báo "giá giữ nguyên" 0,82% và chỉ thắng ở 6/29 mã; khoảng EWMA
+  hẹp hơn mà coverage vẫn ≈ 90%.
+- **SARIMAX cũ** (`train_gap_model`, `news_features.py`, `sarimax.py`): exog tin tức và lag giá đều `shift(1)`,
+  grid `p,q ≤ 2`. Giữ lại để so sánh khi có dữ liệu tin point-in-time đủ dài.
 - **`trade_signal`** (`signal_from_return`): BUY/SELL chỉ khi return dự báo vượt 35 bps phí + 15 bps đệm,
   còn lại là NO_TRADE. Vì nghiên cứu không tìm thấy lợi thế giao dịch, formatter chỉ hiển thị
   "Hướng dự báo: tăng/giảm/chưa rõ", không in BUY/SELL.
-- **Freshness**: metadata có `schema_version`, `last_train_date`, `holdout` (rmse, mae, directional accuracy).
-  Model thiếu metadata, sai schema hoặc cũ hơn phiên gần nhất sẽ tự train lại.
-- **Ghi file an toàn**: ghi ra file tạm rồi `os.replace`. Docker mount `./models:/app/models`.
+- **Freshness**: `forecast_gap` đọc giá mới mỗi lần gọi nên luôn tính tới phiên gần nhất (`model_trained_through`).
 - **Formatter** (`modules/api/forecast_api.py`): kiểm tra đủ `px_mean/px_lo/px_hi`, dịch độ tin cậy sang tiếng Việt,
   ghi rõ ngày model học tới và khi nào là daily fallback.
 
@@ -34,15 +35,12 @@ Chi tiết quan trọng:
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `MODELS_DIR` | `models` | Thư mục lưu model |
-| `MODEL_MAX_STALENESS_DAYS` | `0` | Số phiên model được phép cũ trước khi train lại |
-| `MODEL_HOLDOUT_SIZE` | `20` | Số phiên holdout tính metric trong metadata |
-| `SARIMAX_MAX_P`, `SARIMAX_MAX_Q` | `2` | Bậc tối đa khi chọn SARIMAX |
+| `MODELS_DIR`, `MODEL_MAX_STALENESS_DAYS`, `MODEL_HOLDOUT_SIZE`, `SARIMAX_MAX_P/Q` | `models`, `0`, `20`, `2` | Chỉ dùng cho `train_gap_model` (SARIMAX cũ) |
 | `TRADING_ROUND_TRIP_COST_BPS` | `35` | Phí khứ hồi dùng cho ngưỡng hướng |
 | `TRADING_SIGNAL_BUFFER_BPS` | `15` | Biên an toàn cộng thêm |
-| `QDRANT_HOST`, `QDRANT_PORT`, `QDRANT_TIMEOUT`, `QDRANT_COLLECTION` | `localhost`, `6333`, `10`, `cafef_articles` | Nguồn tin cho exog |
-| `ML_RETRAIN_AFTER_INGEST` | `1` | Ingestion có train lại model sau mỗi vòng không |
-| `ML_RETRAIN_SYMBOLS` | `FPT,HPG,VCB,SHS,THU` | Danh sách mã được train lại |
+| `QDRANT_HOST`, `QDRANT_PORT`, `QDRANT_TIMEOUT`, `QDRANT_COLLECTION` | `localhost`, `6333`, `10`, `cafef_articles` | Nguồn tin cho exog của SARIMAX cũ |
+| `ML_RETRAIN_AFTER_INGEST` | `1` | Ingestion có gọi `refresh_stale_models` sau mỗi vòng không |
+| `ML_RETRAIN_SYMBOLS` | `FPT,HPG,VCB,SHS,THU` | Danh sách mã được làm mới |
 
 ## Lệnh kiểm tra
 
@@ -50,8 +48,8 @@ Chi tiết quan trọng:
 # dự báo phiên kế tiếp
 docker compose exec ingestion python -c "from modules.ML.forecast.pipeline import predict_next_session; print(predict_next_session('FPT'))"
 
-# xem metadata model
-docker compose exec ingestion python -c "import json; print(json.load(open('models/FPT_gap.json',encoding='utf-8')))"
+# đánh giá lại walk-forward trên VN30 (khoảng 6 phút với 4 lõi)
+python -m modules.ML.research.forecast_eval.run_evaluate --end <YYYY-MM-DD> --output-dir models/forecast_eval_<ngày>
 
 # backtest walk-forward price-only (không dùng news exog vì chưa có snapshot tin point-in-time)
 docker compose exec ingestion python -c "from modules.ML.research.phase1.backtest import backtest_gap_model,print_backtest_report; print_backtest_report(backtest_gap_model('FPT',60))"
@@ -59,7 +57,8 @@ docker compose exec ingestion python -c "from modules.ML.research.phase1.backtes
 
 ## Giới hạn
 
-- Holdout 20 phiên rất nhỏ. Smoke test FPT (20/07/2026) cho directional accuracy 55%, chưa có ý nghĩa thống kê.
+- Chatbot không dự báo hướng cho phiên kế tiếp vì chưa có phương pháp nào thắng "giá giữ nguyên".
+  Dải 90% chỉ đúng trung bình; ngày có tin lớn hay chạm biên độ có thể vượt dải.
+- Dự báo trong phiên và phiên chiều (AutoReg) chưa được đánh giá walk-forward.
 - News exog còn thưa và chưa có snapshot point-in-time (từ PR #8 mới bắt đầu ghi `collected_at_ts`).
-- SARIMAX/AutoReg chạy CPU. Cold-start một mã mất khoảng 1–2 phút; ingestion train nền nên không chặn request.
 - Không diễn giải khoảng tin cậy thống kê thành xác suất chắc chắn tăng/giảm.
