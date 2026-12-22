@@ -4,13 +4,14 @@
 
 | Thư mục | Vai trò | Chatbot có dùng? |
 |---|---|---|
-| `forecast/` | Dự báo phiên kế tiếp (random walk + dải EWMA; AutoReg trong phiên) cho tool `forecast_stock` | **Có** |
+| `forecast/` | Dự báo phiên kế tiếp (random walk + dải EWMA) và trong phiên cho tool `forecast_stock` | **Có** |
 | `research/` | Nghiên cứu tín hiệu giao dịch Pha 1–4. **Đã dừng** ngày 2026-12-04 | Không |
 
 Tài liệu:
 
 - [forecast.md](forecast.md): cách dự báo production hoạt động, biến môi trường, lệnh kiểm tra.
 - [forecast-eval.md](forecast-eval.md): đánh giá walk-forward VN30 dẫn tới việc bỏ SARIMAX khỏi chatbot.
+- [direction-intraday-eval.md](direction-intraday-eval.md): đoán hướng phiên kế tiếp và dự báo trong phiên.
 - [research.md](research.md): tóm tắt nghiên cứu tín hiệu, kết quả, kết luận và quy tắc nếu làm lại.
 - [research-log.md](research-log.md): nhật ký gốc đầy đủ của nghiên cứu (dài, chỉ để tra cứu).
 
@@ -43,7 +44,7 @@ Không sửa các file này trừ khi được yêu cầu rõ ràng (quy tắc t
 | Đường dẫn | Ý nghĩa |
 |---|---|
 | `models/<MÃ>_gap.pkl`, `<MÃ>_gap.json` | Model SARIMAX cũ; chatbot không còn đọc |
-| `models/forecast_eval/` | Kết quả đánh giá walk-forward VN30 |
+| `models/forecast_eval/`, `models/direction_eval/` | Kết quả đánh giá walk-forward VN30 |
 | `models/HPG_gap.meta.json`, `VCB_gap.meta.json`, `VCB_gap.model.pkl` | Định dạng cũ, không còn được đọc |
 | `models/PNJ_backtest_trades.csv` | Xuất giao dịch backtest Pha 1 |
 | `models/phase1_*` | Kết quả backtest Pha 1 (validation bị từ chối) |

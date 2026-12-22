@@ -53,6 +53,75 @@ dải ±1,645·σ residual.
 Phiên chiều (`predict_next_session` lúc nghỉ trưa) dùng cùng AutoReg trên nến buổi sáng để dự
 báo nến đầu phiên chiều; đo riêng với cùng metric (một dự báo mỗi ngày).
 
-## Kết quả
+## Kết quả (chạy 2026-12-22)
 
-(Điền sau khi chạy.)
+Chi tiết: `models/direction_eval/` (`report.json`, `daily_scores.csv`, dự báo theo ngày và phiên chiều; `intraday_predictions.csv` 8,6 MB không commit, chạy lại lệnh để tạo).
+
+**Sửa lỗi trước khi đo.** Lần chạy đầu cho thấy `_fit_autoreg_returns` lỗi
+("No supported index is available") ở khoảng 95% lần gọi với nến phút, vì index thời gian không
+đều (nghỉ trưa, phút không khớp lệnh). Production khi đó không dự báo được trong phiên. Đã sửa
+bằng cách fit trên vị trí (như SARIMAX), rồi chạy lại toàn bộ phần B. Quy tắc không đổi.
+
+### A. Hướng phiên kế tiếp — không quy tắc nào đạt
+
+| Quy tắc | Accuracy | p (một phía) | Mã > 50% |
+|---|---:|---:|---:|
+| `sarimax` | 50,4% | 0,28 | 52% |
+| `hist_mean` | 49,0% | 0,94 | 34% |
+| `momentum_1d` | 49,6% | 0,75 | 45% |
+| `reversal_1d` | 50,4% | 0,26 | 52% |
+| `momentum_5d` | 50,0% | 0,53 | 38% |
+| `market_1d` | 49,6% | 0,74 | 52% |
+| `majority` (baseline) | 52,1% | — | 72% |
+
+Ngưỡng p là 0,0083. Không quy tắc nào vượt 50% có ý nghĩa, cũng không thắng baseline đoán theo
+hướng đa số. Chatbot giữ nguyên: không đoán hướng phiên kế tiếp.
+
+### B. Trong phiên (nến 1 phút, 29 mã × 60 phiên, 70.538 điểm dự báo)
+
+56% số phút giá không đổi; accuracy tính trên các phút có đổi giá.
+
+| | Accuracy hướng | Mã > 50% |
+|---|---:|---:|
+| `autoreg` | 60,6% | 29/29 |
+| `reversal` | **68,9%** | 29/29 |
+
+| Dải 90% | Coverage | Interval score |
+|---|---:|---:|
+| `autoreg` | 86,2% | 0,00772 |
+| `intraday_std` | 91,5% | **0,00743** |
+
+AutoReg có RMSE kém hơn dự báo 0 (−2,8%). Theo quy tắc: hướng = `reversal`, dải = `intraday_std`.
+
+**Phiên chiều** (1.740 ngày-mã): `reversal` 65,6% (27/29 mã), `autoreg` 59,5%. Không dải nào có
+coverage trong 85–95% (`intraday_std` 81,4%, `autoreg` 75,8%); theo quy tắc lấy `intraday_std`
+(interval score thấp hơn) và ghi rõ dải này hẹp hơn thực tế.
+
+**Cách hiểu:** độ chính xác cao của `reversal` đến từ việc giá khớp nhảy qua lại giữa giá mua và
+giá bán (bid-ask bounce), không phải xu hướng. Mỗi bước chỉ là một bước giá (σ ≈ 0,17%), nhỏ hơn
+nhiều so với phí khứ hồi 0,35%, nên không giao dịch được.
+
+### Kiểm tra bổ sung sau khi xem kết quả: dữ liệu trễ
+
+Đánh giá chính giả định có ngay nến vừa đóng. Chatbot thì luôn trễ: dữ liệu phút được cache 60
+giây, cộng độ trễ API và thời gian người dùng đọc. Đo lại `reversal` trên mọi phút có đổi giá
+(`reversal_hits_by_lag`), 29 mã × 60 phiên:
+
+| Thông tin trễ | Accuracy | Số phút |
+|---|---:|---:|
+| 0 nến (như đánh giá chính) | 69,0% | 154.873 |
+| 1 nến | 50,0% | 154.870 |
+| 2 nến | 50,0% | 154.865 |
+
+Quy luật biến mất hoàn toàn sau 1 phút. Vì production không thể dùng điều kiện "0 nến trễ",
+**chatbot không nêu hướng phút kế tiếp**, dù `reversal` qua quy tắc khóa trước. Đây là quyết định
+sau khi xem kết quả, ghi rõ ở đây. Trong phiên, chatbot chỉ đưa dải 90% (`intraday_std`), tính trên
+nến của hôm nay.
+
+Phiên chiều không bị ảnh hưởng: dự báo đưa ra lúc nghỉ trưa, không có giao dịch xen giữa nến cuối
+buổi sáng và nến đầu phiên chiều. Chatbot dùng `reversal` cho nến đầu phiên chiều **chỉ khi đang
+nghỉ trưa** (đánh giá chỉ đo trường hợp đủ nến buổi sáng), kèm câu giải thích bid-ask bounce và
+ghi dải chỉ chứa giá ~81% số lần. Trong phiên sáng, phần phiên chiều chỉ có dải, không có hướng.
+
+Thêm ghi chú: 0,6% điểm dự báo cách nến trước hơn 1 phút (qua nghỉ trưa, hoặc nến ATC 14:45);
+riêng nến ATC `reversal` chỉ đạt 57,8%.

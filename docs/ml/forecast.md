@@ -9,8 +9,8 @@ chỉ là cách đọc dự báo sau ngưỡng chi phí, không phải khuyến 
 | Hàm (`forecast/pipeline.py`) | Làm gì |
 |---|---|
 | `smart_predict(symbol)` | Tự chọn: trong phiên thì gọi `predict_next_step_in_session`, ngoài phiên thì `predict_next_session` |
-| `predict_next_session(symbol)` | Phiên sáng kế tiếp: gọi `forecast_gap`. Phiên chiều: AutoReg trên dữ liệu buổi sáng |
-| `predict_next_step_in_session(symbol)` | AutoReg trên log-return intraday, dự báo 3 bước tới. Thiếu dữ liệu intraday thì dùng daily và gắn `source_used=daily_fallback`, độ tin cậy thấp |
+| `predict_next_session(symbol)` | Phiên sáng kế tiếp: gọi `forecast_gap`. Lúc nghỉ trưa: hướng nến đầu phiên chiều = ngược phút có đổi giá cuối buổi sáng (65,6% khi giá có đổi); trong phiên sáng chỉ có dải |
+| `predict_next_step_in_session(symbol)` | Phút kế tiếp: dải 90% theo độ lệch chuẩn return 1 phút của hôm nay, không nêu hướng (quy luật bật giá mất sau 1 phút trễ). Thiếu nến phút thì dùng AutoReg giá ngày và gắn `source_used=daily_fallback` |
 | `forecast_gap(symbol)` | Giá đóng cửa phiên kế tiếp: mean = giá gần nhất (random walk), dải 90% = ±1,645·σ EWMA (λ = 0,94) của return 365 ngày. Không cần train hay lưu model |
 | `train_gap_model` | SARIMAX cũ, giữ để nghiên cứu; chatbot không còn gọi (xem [forecast-eval.md](forecast-eval.md)) |
 | `refresh_stale_models(symbols)` | Ingestion gọi sau mỗi vòng crawl; giờ chỉ chạy `forecast_gap` để kiểm tra dữ liệu |
@@ -59,6 +59,8 @@ docker compose exec ingestion python -c "from modules.ML.research.phase1.backtes
 
 - Chatbot không dự báo hướng cho phiên kế tiếp vì chưa có phương pháp nào thắng "giá giữ nguyên".
   Dải 90% chỉ đúng trung bình; ngày có tin lớn hay chạm biên độ có thể vượt dải.
-- Dự báo trong phiên và phiên chiều (AutoReg) chưa được đánh giá walk-forward.
+- Hướng nến đầu phiên chiều chỉ phản ánh dao động giữa giá mua/bán ([direction-intraday-eval.md](direction-intraday-eval.md)),
+  không phải xu hướng, và nhỏ hơn phí giao dịch. Dải phiên chiều có coverage thực tế ~81%, hẹp hơn danh nghĩa.
+- Đoán hướng phiên kế tiếp: 6 quy tắc đơn giản đều không vượt 50% có ý nghĩa.
 - News exog còn thưa và chưa có snapshot point-in-time (từ PR #8 mới bắt đầu ghi `collected_at_ts`).
 - Không diễn giải khoảng tin cậy thống kê thành xác suất chắc chắn tăng/giảm.

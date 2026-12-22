@@ -45,6 +45,15 @@ class MLPipelineTests(unittest.TestCase):
         self.assertGreater(result["sigma"], 0)
         self.assertGreaterEqual(result["lags"], 1)
 
+    def test_autoreg_handles_irregular_minute_bars(self):
+        # Nến phút có khoảng nghỉ trưa và phút không khớp lệnh: index không có tần suất đều.
+        idx = pd.date_range("2026-12-18 09:15", periods=40, freq="min").append(
+            pd.date_range("2026-12-18 13:00", periods=40, freq="min")).delete([5, 17])
+        rng = np.random.default_rng(3)
+        prices = pd.Series(50 * np.exp(np.cumsum(rng.normal(0, 0.001, len(idx)))), index=idx)
+        result = _fit_autoreg_returns(prices, steps=1)
+        self.assertTrue(np.isfinite(result["returns"][0]))
+
     def test_holdout_reports_zero_forecast_baseline(self):
         idx = pd.bdate_range("2026-01-01", periods=60)
         rng = np.random.default_rng(0)
@@ -310,6 +319,62 @@ class RandomWalkEwmaForecastTest(unittest.TestCase):
         with patch.object(pipeline, "get_close_series", return_value=self._close(10)):
             with self.assertRaises(ValueError):
                 pipeline.forecast_gap("FPT")
+
+
+class MinuteReversalTest(unittest.TestCase):
+    def _bars(self, closes, start="2026-12-18 09:15"):
+        idx = pd.date_range(start, periods=len(closes), freq="min")
+        return pd.DataFrame({"close": closes}, index=idx)
+
+    def test_direction_is_opposite_of_last_nonzero_minute(self):
+        from modules.ML.forecast.pipeline import _minute_reversal
+        up_then_flat = pd.Series([10.0, 10.0, 10.05, 10.05, 10.05])
+        self.assertEqual(_minute_reversal(up_then_flat)[0], "giảm")
+        down = pd.Series([10.05, 10.0, 10.0])
+        self.assertEqual(_minute_reversal(down)[0], "tăng")
+        self.assertIsNone(_minute_reversal(pd.Series([10.0] * 5))[0])
+
+    def test_in_session_gives_band_but_no_direction(self):
+        from modules.ML.forecast import pipeline
+        closes = [50.0, 50.1] * 10 + [50.1]
+        bars = self._bars(closes)
+        yesterday = pd.DataFrame({"close": [40.0] * 5},
+                                 index=pd.date_range("2026-12-17 14:00", periods=5, freq="min"))
+        now = pipeline.ICT.localize(dt.datetime(2026, 12, 18, 9, 40))
+        with patch.object(pipeline, "get_now", return_value=now), \
+                patch.object(pipeline, "_get_intraday_best", return_value=pd.concat([yesterday, bars])):
+            out = pipeline.predict_next_step_in_session("FPT")
+        self.assertEqual(out["next_step_dir"], "chưa rõ")
+        self.assertNotIn("direction_accuracy", out)
+        lo, hi = out["step_band"]
+        self.assertLess(lo, 50.1)
+        self.assertGreater(hi, 50.1)
+        self.assertLess(hi, 51)  # σ chỉ tính từ nến hôm nay, không lẫn bước nhảy từ 40 lên 50
+
+    def test_morning_pm_pack_has_no_direction(self):
+        from modules.ML.forecast import pipeline
+        bars = self._bars([50.0, 50.1] * 10 + [50.0], start="2026-12-18 09:15")
+        now = pipeline.ICT.localize(dt.datetime(2026, 12, 18, 9, 40))
+        with patch.object(pipeline, "get_now", return_value=now), \
+                patch.object(pipeline, "get_intraday_df", return_value=bars):
+            out = pipeline.predict_next_session("FPT")
+        self.assertEqual(out["next_session"], "PM")
+        self.assertEqual(out["pm_direction"], "chưa rõ")
+        self.assertNotIn("direction_accuracy", out)
+
+    def test_lunch_break_pm_uses_reversal_of_morning_bars(self):
+        from modules.ML.forecast import pipeline
+        closes = [50.0, 50.1] * 10 + [50.0]  # phút cuối buổi sáng giảm
+        bars = self._bars(closes, start="2026-12-18 11:09")
+        now = pipeline.ICT.localize(dt.datetime(2026, 12, 18, 12, 0))
+        with patch.object(pipeline, "get_now", return_value=now), \
+                patch.object(pipeline, "get_intraday_df", return_value=bars):
+            out = pipeline.predict_next_session("FPT")
+        self.assertEqual(out["next_session"], "PM")
+        self.assertEqual(out["pm_direction"], "tăng")
+        self.assertEqual(out["pm_band"]["px_mean"], 50.0)
+        self.assertEqual(out["base_from"], "AM_close")
+        self.assertAlmostEqual(out["direction_accuracy"], 0.656)
 
 
 if __name__ == "__main__":

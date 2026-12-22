@@ -56,6 +56,24 @@ def _model_note(pack: Dict[str, Any]) -> str:
     return f"- Nguồn mô hình: {', '.join(parts)}." if parts else ""
 
 
+def _direction_note_lines(pack: Dict[str, Any]) -> list:
+    """Giải thích quy tắc đảo chiều phút: độ chính xác đo được và vì sao không phải tín hiệu."""
+    acc = pack.get("direction_accuracy")
+    note = pack.get("direction_note")
+    lines = []
+    if isinstance(acc, (int, float)) and note:
+        lines.append(
+            f"- Hướng này đúng khoảng {100 * acc:.0f}% số lần giá có đổi khi kiểm tra trên VN30 "
+            f"(khoảng 4/10 lần nến đầu phiên chiều đứng giá); {note}."
+        )
+    elif note:
+        lines.append(f"- Lưu ý: {note}.")
+    cov = pack.get("pm_band_coverage")
+    if isinstance(cov, (int, float)):
+        lines.append(f"- Dải trên thực tế chứa giá khoảng {100 * cov:.0f}% số lần, hẹp hơn mức 90%.")
+    return lines
+
+
 def _format_intraday_pack(sym: str, pack: Dict[str, Any]) -> str:
     if not isinstance(pack, dict) or pack.get("mode") != "in_session":
         return ""
@@ -71,6 +89,12 @@ def _format_intraday_pack(sym: str, pack: Dict[str, Any]) -> str:
     last_px = pack.get("last_px")
     if isinstance(last_px, (int, float)) and last_px > 0:
         lines.append(f"- Giá gần nhất: {float(last_px):,.0f} VNĐ.")
+    band = pack.get("step_band")
+    if isinstance(band, (list, tuple)) and len(band) == 2:
+        lines.append(
+            f"- Dải 90% cho giá phút kế tiếp: {float(band[0]):,.0f} ~ {float(band[1]):,.0f} VNĐ."
+        )
+    lines.extend(_direction_note_lines(pack))
     path = pack.get("path_pred")
     if path is not None and hasattr(path, "tolist"):
         values = [float(v) for v in path.tolist() if v is not None]
@@ -132,8 +156,18 @@ def _format_next_session_brief(sym: str, pack: Dict[str, Any]) -> str:
             pm_gap_pct = pack.get("pm_gap_pct")
             if pm_dir is not None and pm_gap_pct is not None:
                 return (
-                    f"🔮 Phiên chiều (PM) kế tiếp của {sym} ({target_day}): "
-                    f"có thể **{pm_dir}** khoảng {pm_gap_pct:+.2f}% (tham khảo)."
+                    (
+                        f"🔮 Nến đầu phiên chiều của {sym} ({target_day}) có khả năng **{pm_dir}** "
+                        f"so với giá cuối phiên sáng (đúng ~{100 * pack['direction_accuracy']:.0f}% "
+                        "khi giá có đổi; nhịp bật giá mua/bán, không phải xu hướng)."
+                    )
+                    if isinstance(pack.get("direction_accuracy"), (int, float))
+                    else (
+                        f"🔮 Phiên chiều (PM) kế tiếp của {sym} ({target_day}): chưa nêu hướng (tham khảo dải giá)."
+                        if pm_dir == "chưa rõ"
+                        else f"🔮 Phiên chiều (PM) kế tiếp của {sym} ({target_day}): "
+                        f"có thể **{pm_dir}** khoảng {pm_gap_pct:+.2f}% (tham khảo)."
+                    )
                 )
 
     # Case: gói out_of_session (predict_tomorrow_full_exog)
@@ -226,7 +260,13 @@ def _format_next_session_verbose(sym: str, pack: Dict[str, Any]) -> str:
                 f"📅 Phiên chiều (PM) kế tiếp của {sym} ({target_day}):",
                 f"- Giá tham chiếu đầu phiên chiều dự kiến quanh {px_mean:,.2f} VNĐ "
                 f"(dải {px_lo:,.2f} ~ {px_hi:,.2f}).",
-                f"- Khuynh hướng {direction} khoảng {gap_pct:+.2f}%.",
+                *(
+                    [f"- Nến đầu phiên chiều có khả năng **{direction}** so với giá cuối phiên sáng."]
+                    if pack.get("direction_accuracy")
+                    else ["- Chưa nêu hướng phiên chiều."] if direction == "chưa rõ"
+                    else [f"- Khuynh hướng {direction} khoảng {gap_pct:+.2f}%."]
+                ),
+                *_direction_note_lines(pack),
                 f"- Độ tin cậy: {conf}.",
                 *([model_note] if model_note else []),
                 "\n ⚠️ Đây là thông tin tham khảo, không phải lời khuyên giao dịch."
@@ -306,7 +346,9 @@ def format_forecast_brief(symbol: str) -> str:
 
         parts = [
             f"\n🔎 Dòng tiền {sym}: đang giao dịch phiên {session}.",
-            f" Xu hướng rất ngắn hạn: **{dir_}** (độ tin cậy {conf})."
+            (f" Xu hướng rất ngắn hạn: **{dir_}** (độ tin cậy {conf})."
+             if dir_ != "chưa rõ"
+             else " Mô hình không nêu hướng phút kế tiếp (chi tiết khi hỏi dự báo trong phiên).")
         ]
 
         # kèm thêm dự báo cho phiên giao dịch kế tiếp

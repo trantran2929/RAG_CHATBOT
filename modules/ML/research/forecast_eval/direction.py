@@ -157,3 +157,18 @@ def score_intraday(pred: pd.DataFrame, alpha: float = ALPHA) -> Dict[str, float]
         out[f"{name}_width"] = float(np.mean(hi - lo))
         out[f"{name}_interval_score"] = float(np.mean(interval_score(lo, hi, y, alpha)))
     return out
+
+
+def reversal_hits_by_lag(close: pd.Series, lags=(0, 1, 2), min_bars: int = MIN_INTRADAY_BARS) -> Dict[int, List[int]]:
+    """Kiểm tra bổ sung (sau khi xem kết quả): quy tắc đảo chiều khi thông tin trễ `lag` nến.
+    lag = 0: dùng nến ngay trước nến cần đoán (như đánh giá chính). Trả về {lag: [đúng, tổng]}."""
+    c = pd.to_numeric(close, errors="coerce").dropna().astype("float64").sort_index()
+    sign = np.sign(np.log(c / c.shift(1)).iloc[1:])
+    last_nonzero = sign.replace(0, np.nan).ffill()
+    out = {}
+    for lag in lags:
+        pred = -last_nonzero.shift(1 + lag)
+        mask = (sign != 0) & pred.notna()
+        mask.iloc[: min_bars - 1] = False
+        out[lag] = [int((pred[mask] == sign[mask]).sum()), int(mask.sum())]
+    return out

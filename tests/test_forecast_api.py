@@ -121,6 +121,47 @@ class ForecastApiTests(unittest.TestCase):
         self.assertIn("fallback dữ liệu ngày", text)
         self.assertIn("Lưu ý dữ liệu", text)
 
+    def test_reversal_packs_explain_accuracy_and_limits(self):
+        from modules.api.forecast_api import _format_intraday_pack
+        pack = {
+            "mode": "in_session",
+            "session": "AM",
+            "next_step_dir": "chưa rõ",
+            "step_confidence": "low",
+            "last_px": 50100,
+            "step_band": [50000, 50200],
+            "path_pred": pd.Series(dtype=float),
+            "direction_note": "không nêu hướng phút kế tiếp",
+            "model": "dải theo độ lệch chuẩn return 1 phút trong ngày",
+        }
+        text = _format_intraday_pack("FPT", pack)
+        self.assertIn("**chưa rõ**", text)
+        self.assertIn("50,000 ~ 50,200", text)
+        self.assertIn("không nêu hướng phút kế tiếp", text)
+        self.assertNotIn("Quỹ đạo", text)
+        pm = {
+            "mode": "next_session",
+            "next_session": "PM",
+            "target_day": "2026-12-18",
+            "pm_band": {"px_mean": 50000, "px_lo": 49800, "px_hi": 50200},
+            "pm_direction": "tăng",
+            "pm_gap_pct": 0.0,
+            "pm_confidence": "medium",
+            "direction_accuracy": 0.656,
+            "direction_note": "không phải xu hướng",
+            "pm_band_coverage": 0.81,
+            "base_from": "AM_close",
+        }
+        pm_text = _format_next_session_verbose("FPT", pm)
+        self.assertIn("Nến đầu phiên chiều có khả năng **tăng**", pm_text)
+        self.assertIn("66%", pm_text)
+        self.assertIn("81%", pm_text)
+        self.assertNotIn("+0.00%", pm_text)
+        from modules.api.forecast_api import _format_next_session_brief
+        brief = _format_next_session_brief("FPT", pm)
+        self.assertIn("không phải xu hướng", brief)
+        self.assertNotIn("+0.00%", brief)
+
     def test_intraday_error_pack_returns_clear_error(self):
         pack = {
             "mode": "in_session",

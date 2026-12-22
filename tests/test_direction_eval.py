@@ -64,5 +64,13 @@ class DirectionEvalTest(unittest.TestCase):
         self.assertEqual(out["info_time"], am[-1])
 
 
+    def test_reversal_lag_uses_older_information(self):
+        # Giá dao động đều lên-xuống: lag 0 luôn đúng, lag 1 luôn sai.
+        idx = pd.date_range("2026-12-18 09:15", periods=40, freq="min")
+        close = pd.Series([50.0, 50.1] * 20, index=idx)
+        out = dr.reversal_hits_by_lag(close, lags=(0, 1))
+        self.assertEqual(out[0][0], out[0][1])
+        self.assertEqual(out[1][0], 0)
+
 if __name__ == "__main__":
     unittest.main()
