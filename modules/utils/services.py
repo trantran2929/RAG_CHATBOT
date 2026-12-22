@@ -113,6 +113,12 @@ EMBEDDING_MAX_LENGTH = int(os.getenv("EMBEDDING_MAX_LENGTH", "512"))
 RERANKER_MODEL = os.getenv("RERANKER_MODEL", "BAAI/bge-reranker-v2-m3")
 
 
+def _enabled(name: str) -> bool:
+    """RERANKER_ENABLED / SENTIMENT_ENABLED = 0 để không nạp model (tiết kiệm RAM khi
+    chạy trên CPU: backend không cần sentiment, ingestion không cần reranker)."""
+    return os.getenv(name, "1") != "0"
+
+
 def _default_device() -> str:
     return os.getenv("MODEL_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -193,7 +199,7 @@ class RerankerServices:
             docs[i]["rerank_score"] = float(s)
         docs.sort(key=lambda x: x["rerank_score"], reverse=True)
         return docs
-reranker_services =RerankerServices()
+reranker_services = RerankerServices() if _enabled("RERANKER_ENABLED") else None
 
 class SentimentServices:
     """
@@ -325,7 +331,7 @@ class SentimentServices:
         return results
 
 try:
-    sentiment_services = SentimentServices()
+    sentiment_services = SentimentServices() if _enabled("SENTIMENT_ENABLED") else None
 except Exception as _e:
     print("[Sentiment] global init failed:", _e)
     sentiment_services = None

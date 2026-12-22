@@ -18,6 +18,11 @@ def rerank_documents(state: GlobalState, top_k: int | None = None) -> GlobalStat
         state.llm_status = "reranker_no_docs"
         return state
 
+    if reranker_services is None:  # RERANKER_ENABLED=0: giữ thứ tự RRF
+        state.add_debug("reranker_status", "disabled")
+        state.llm_status = "reranker_disabled"
+        return state
+
     try:
         inputs = [
             {
