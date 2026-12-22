@@ -61,6 +61,27 @@ class ForecastApiTests(unittest.TestCase):
         self.assertIn("Hướng dự báo: chưa rõ", text)
         self.assertNotIn("NO_TRADE", text)
 
+    def test_zero_mean_forecast_shows_range_not_direction(self):
+        from modules.api.forecast_api import _format_next_session_brief
+        pack = {
+            "mode": "next_session",
+            "next_session": "AM",
+            "target_day": "2026-12-23",
+            "close_band": {"px_mean": 100000, "px_lo": 97000, "px_hi": 103000},
+            "close_direction": "không thay đổi",
+            "close_return_pct": 0.0,
+            "close_confidence": "uncertain",
+            "trade_signal": "NO_TRADE",
+            "gap": {"last_close": 100000},
+        }
+        brief = _format_next_session_brief("FPT", pack)
+        self.assertIn("không dự báo được hướng", brief)
+        self.assertIn("-3.00% ~ +3.00%", brief)
+        verbose = _format_next_session_verbose("FPT", pack)
+        self.assertIn("không dự báo hướng", verbose)
+        self.assertNotIn("không thay đổi khoảng", verbose)
+        self.assertNotIn("chi phí giao dịch", verbose)
+
     def test_missing_band_does_not_crash(self):
         pack = {"mode": "next_session", "next_session": "AM"}
         self.assertEqual(_format_next_session_verbose("FPT", pack), "")

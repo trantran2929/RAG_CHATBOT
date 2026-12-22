@@ -288,7 +288,8 @@ def build_tools(ctx: Optional[ToolContext] = None) -> List[BaseTool]:
     def forecast_stock(
         symbol: str, horizon: Literal["next_session", "intraday_step"] = "next_session"
     ) -> str:
-        """Dự báo giá bằng mô hình ML của dự án (SARIMAX/gap model) cho một mã cổ phiếu.
+        """Dải giá dự kiến (khoảng 90%) của một mã cổ phiếu từ mô hình thống kê của dự án;
+        phiên kế tiếp không có dự báo hướng tăng/giảm.
         horizon='next_session': phiên giao dịch kế tiếp (mặc định);
         horizon='intraday_step': bước kế tiếp trong phiên hiện tại.
         Kết quả là ước lượng thống kê, không phải khuyến nghị đầu tư."""

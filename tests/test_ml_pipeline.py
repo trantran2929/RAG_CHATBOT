@@ -264,5 +264,53 @@ class MLPipelineTests(unittest.TestCase):
         self.assertAlmostEqual(float(row.iloc[0]["ret_lag1"]), expected_latest)
 
 
+class RandomWalkEwmaForecastTest(unittest.TestCase):
+    def _close(self, n=300, seed=1):
+        rng = np.random.default_rng(seed)
+        idx = pd.bdate_range("2025-01-01", periods=n)
+        return pd.Series(20000 * np.exp(np.cumsum(rng.normal(0, 0.02, n))), index=idx)
+
+    def test_forecast_gap_is_zero_mean_with_ewma_band(self):
+        from modules.ML.forecast import pipeline
+        from modules.ML.forecast.metrics import ewma_sigma
+        close = self._close()
+        with patch.object(pipeline, "get_close_series", return_value=close):
+            out = pipeline.forecast_gap("fpt", alpha=0.10)
+        sigma = ewma_sigma(np.log(close / close.shift(1)).dropna(), 0.94)
+        self.assertEqual(out["gap_ret_mean"], 0.0)
+        self.assertAlmostEqual(out["gap_ret_ci"][1], 1.6448536 * sigma, places=6)
+        self.assertAlmostEqual(out["gap_ret_ci"][0], -out["gap_ret_ci"][1])
+        self.assertEqual(out["trade_signal"], "NO_TRADE")
+        self.assertEqual(out["last_close"], float(close.iloc[-1]))
+        self.assertEqual(out["model_trained_through"], close.index[-1].date().isoformat())
+        self.assertEqual(out["model"], "random_walk_ewma")
+
+    def test_forecast_gap_band_widens_after_volatile_sessions(self):
+        from modules.ML.forecast import pipeline
+        calm = self._close()
+        wild = calm.copy()
+        wild.iloc[-5:] = wild.iloc[-6] * np.exp(np.cumsum([0.06, -0.06, 0.06, -0.06, 0.06]))
+        with patch.object(pipeline, "get_close_series", return_value=calm):
+            calm_ci = pipeline.forecast_gap("FPT")["gap_ret_ci"]
+        with patch.object(pipeline, "get_close_series", return_value=wild):
+            wild_ci = pipeline.forecast_gap("FPT")["gap_ret_ci"]
+        self.assertGreater(wild_ci[1], calm_ci[1])
+
+    def test_unfinished_session_bar_is_dropped_before_close(self):
+        from modules.ML.forecast.pipeline import ICT, _drop_unfinished_session
+        close = self._close(40)
+        today = close.index[-1].date()
+        during = ICT.localize(dt.datetime.combine(today, dt.time(13, 30)))
+        after = ICT.localize(dt.datetime.combine(today, dt.time(15, 5)))
+        self.assertEqual(len(_drop_unfinished_session(close, during)), 39)
+        self.assertEqual(len(_drop_unfinished_session(close, after)), 40)
+
+    def test_forecast_gap_rejects_short_history(self):
+        from modules.ML.forecast import pipeline
+        with patch.object(pipeline, "get_close_series", return_value=self._close(10)):
+            with self.assertRaises(ValueError):
+                pipeline.forecast_gap("FPT")
+
+
 if __name__ == "__main__":
     unittest.main()

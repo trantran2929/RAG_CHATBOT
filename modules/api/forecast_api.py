@@ -111,6 +111,16 @@ def _format_next_session_brief(sym: str, pack: Dict[str, Any]) -> str:
             close_return_pct = pack.get(
                 "close_return_pct", pack.get("open_gap_pct")
             )
+            band = _valid_band(pack.get("close_band", pack.get("open_band")))
+            last_close = (pack.get("gap") or {}).get("last_close")
+            if band is not None and last_close and abs(close_return_pct or 0.0) < 0.005:
+                lo_pct = 100.0 * (band["px_lo"] / last_close - 1.0)
+                hi_pct = 100.0 * (band["px_hi"] / last_close - 1.0)
+                return (
+                    f"🔮 Phiên kế tiếp của {sym} ({target_day}): mô hình không dự báo được "
+                    f"hướng; giá đóng cửa có khoảng 90% khả năng nằm trong "
+                    f"{lo_pct:+.2f}% ~ {hi_pct:+.2f}% (tham khảo)."
+                )
             if close_dir is not None and close_return_pct is not None:
                 return (
                     f"🔮 Phiên kế tiếp của {sym} ({target_day}): giá đóng cửa "
@@ -182,16 +192,22 @@ def _format_next_session_verbose(sym: str, pack: Dict[str, Any]) -> str:
             model_note = _model_note(pack)
             signal = pack.get("trade_signal", "NO_TRADE")
 
+            no_direction = abs(gap_pct or 0.0) < 0.005
             msg = [
                 f"📅 Phiên giao dịch kế tiếp của {sym} ({target_day}):",
                 f"- Giá đóng cửa dự kiến khoảng {px_mean:,.2f} VNĐ "
                 f"(dải {px_lo:,.2f} ~ {px_hi:,.2f}).",
-                f"- Dự kiến {direction} khoảng {gap_pct:+.2f}%.",
-                f"- {_forecast_direction_line(signal)}",
+                *(
+                    ["- Mô hình không dự báo hướng: lấy giá gần nhất làm mốc, "
+                     "dải trên là khoảng 90% theo biến động gần đây."]
+                    if no_direction
+                    else [f"- Dự kiến {direction} khoảng {gap_pct:+.2f}%.",
+                          f"- {_forecast_direction_line(signal)}"]
+                ),
                 f"- Mức độ tự tin mô hình: {conf}.",
                 *([model_note] if model_note else []),
                 "\n",
-                "⚠️ Đây chỉ là ước lượng dựa trên tin tức & hành vi giá gần nhất,"
+                "⚠️ Đây chỉ là ước lượng dựa trên biến động giá gần đây,"
                 " không phải khuyến nghị đầu tư."
             ]
             return "\n".join(msg)

@@ -4,12 +4,13 @@
 
 | Thư mục | Vai trò | Chatbot có dùng? |
 |---|---|---|
-| `forecast/` | Dự báo phiên kế tiếp (SARIMAX + AutoReg) cho tool `forecast_stock` | **Có** |
+| `forecast/` | Dự báo phiên kế tiếp (random walk + dải EWMA; AutoReg trong phiên) cho tool `forecast_stock` | **Có** |
 | `research/` | Nghiên cứu tín hiệu giao dịch Pha 1–4. **Đã dừng** ngày 2026-12-04 | Không |
 
 Tài liệu:
 
 - [forecast.md](forecast.md): cách dự báo production hoạt động, biến môi trường, lệnh kiểm tra.
+- [forecast-eval.md](forecast-eval.md): đánh giá walk-forward VN30 dẫn tới việc bỏ SARIMAX khỏi chatbot.
 - [research.md](research.md): tóm tắt nghiên cứu tín hiệu, kết quả, kết luận và quy tắc nếu làm lại.
 - [research-log.md](research-log.md): nhật ký gốc đầy đủ của nghiên cứu (dài, chỉ để tra cứu).
 
@@ -18,12 +19,13 @@ Tài liệu:
 ```text
 modules/ML/
 ├── forecast/                 # production
-│   ├── pipeline.py           # smart_predict, predict_next_session, train/forecast_gap, refresh_stale_models
+│   ├── pipeline.py           # smart_predict, predict_next_session, forecast_gap, refresh_stale_models
 │   ├── sarimax.py            # chọn bậc và fit SARIMAX
 │   ├── news_features.py      # feature tin tức/sentiment từ Qdrant (exog)
 │   ├── registry.py           # lưu/đọc model + metadata trong models/
-│   └── metrics.py            # rmse, mae
-└── research/                 # nghiên cứu, đã dừng
+│   └── metrics.py            # rmse, mae, ewma_sigma
+└── research/                 # nghiên cứu
+    ├── forecast_eval/        # so sánh walk-forward dự báo của chatbot (2026-12-22)
     ├── phase1/               # backtest SARIMAX walk-forward, risk filter
     ├── dataset/              # Pha 2: dataset point-in-time, target UP/DOWN/NO_TRADE
     ├── classifiers/          # Pha 3: Logistic/XGBoost, calibration, ablation, cổng train CV
@@ -40,7 +42,8 @@ Không sửa các file này trừ khi được yêu cầu rõ ràng (quy tắc t
 
 | Đường dẫn | Ý nghĩa |
 |---|---|
-| `models/<MÃ>_gap.pkl`, `<MÃ>_gap.json` | Model SARIMAX production và metadata (tự train lại khi cũ) |
+| `models/<MÃ>_gap.pkl`, `<MÃ>_gap.json` | Model SARIMAX cũ; chatbot không còn đọc |
+| `models/forecast_eval/` | Kết quả đánh giá walk-forward VN30 |
 | `models/HPG_gap.meta.json`, `VCB_gap.meta.json`, `VCB_gap.model.pkl` | Định dạng cũ, không còn được đọc |
 | `models/PNJ_backtest_trades.csv` | Xuất giao dịch backtest Pha 1 |
 | `models/phase1_*` | Kết quả backtest Pha 1 (validation bị từ chối) |
