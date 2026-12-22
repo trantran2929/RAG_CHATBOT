@@ -75,12 +75,18 @@ class ForecastApiTests(unittest.TestCase):
             "gap": {"last_close": 100000},
         }
         brief = _format_next_session_brief("FPT", pack)
-        self.assertIn("không dự báo được hướng", brief)
         self.assertIn("-3.00% ~ +3.00%", brief)
+        self.assertNotIn("Gợi ý", brief)
         verbose = _format_next_session_verbose("FPT", pack)
-        self.assertIn("không dự báo hướng", verbose)
+        self.assertIn("không dự báo mức giá", verbose)
+        self.assertNotIn("Gợi ý hướng", verbose)
+        pack["gap"].update({"direction_hint": "tăng", "direction_hint_accuracy": 0.526})
+        self.assertIn("Gợi ý hướng yếu: **tăng** (đúng ~53%", _format_next_session_brief("FPT", pack))
+        verbose = _format_next_session_verbose("FPT", pack)
+        self.assertIn("Gợi ý hướng: **tăng**", verbose)
+        self.assertIn("52.6%", verbose)
+        self.assertIn("phí giao dịch", verbose)
         self.assertNotIn("không thay đổi khoảng", verbose)
-        self.assertNotIn("chi phí giao dịch", verbose)
 
     def test_missing_band_does_not_crash(self):
         pack = {"mode": "next_session", "next_session": "AM"}

@@ -1,0 +1,93 @@
+{
+  "end": "2026-12-18",
+  "symbols": [
+    "ACB",
+    "BID",
+    "BSR",
+    "CTG",
+    "FPT",
+    "GAS",
+    "GVR",
+    "HDB",
+    "HPG",
+    "LPB",
+    "MBB",
+    "MCH",
+    "MSN",
+    "MWG",
+    "SAB",
+    "SHB",
+    "SSB",
+    "SSI",
+    "STB",
+    "TCB",
+    "VCB",
+    "VHM",
+    "VIB",
+    "VIC",
+    "VJC",
+    "VNM",
+    "VPB",
+    "VPL",
+    "VRE"
+  ],
+  "n_rows": 7071,
+  "scores": [
+    {
+      "rule": "foreign_1d",
+      "n": 6442,
+      "hits": 3267,
+      "accuracy": 0.5071406395529339,
+      "p_value": 0.1284413163980159,
+      "share_symbols_above_50": 0.6206896551724138
+    },
+    {
+      "rule": "foreign_5d",
+      "n": 6484,
+      "hits": 3310,
+      "accuracy": 0.5104873534855028,
+      "p_value": 0.04681304096589927,
+      "share_symbols_above_50": 0.4827586206896552
+    },
+    {
+      "rule": "close_vs_vwap",
+      "n": 6487,
+      "hits": 3106,
+      "accuracy": 0.47880376136889163,
+      "p_value": 0.9996951479516586,
+      "share_symbols_above_50": 0.3103448275862069
+    },
+    {
+      "rule": "last30",
+      "n": 5400,
+      "hits": 2724,
+      "accuracy": 0.5044444444444445,
+      "p_value": 0.2612218189406333,
+      "share_symbols_above_50": 0.4827586206896552
+    },
+    {
+      "rule": "atc_reversal",
+      "n": 5303,
+      "hits": 2791,
+      "accuracy": 0.5263058646049406,
+      "p_value": 6.71713054005187e-05,
+      "share_symbols_above_50": 0.7241379310344828
+    },
+    {
+      "rule": "majority",
+      "n": 6393,
+      "hits": 3328,
+      "accuracy": 0.5205693727514469,
+      "p_value": 0.0005241943244642843,
+      "share_symbols_above_50": 0.6551724137931034
+    }
+  ],
+  "decision": {
+    "chosen": "atc_reversal",
+    "p_threshold": 0.01,
+    "baseline_accuracy": 0.5205693727514469,
+    "passed": [
+      "atc_reversal"
+    ]
+  }
+}

@@ -654,7 +654,43 @@ def _drop_unfinished_session(close: pd.Series, now: Optional[dt.datetime] = None
     return close
 
 
-def forecast_gap(symbol: str, alpha: float = 0.10):
+# docs/ml/new-info-direction-eval.md: phiên kế tiếp đi ngược phiên ATC của phiên trước
+# 52,6% số lần (29 mã VN30 × 244 phiên; đoán theo hướng đa số 51,7% trên cùng các phiên).
+# Lợi nhuận trung bình ~5,7 bps/lần, nhỏ hơn nhiều phí khứ hồi 35 bps.
+ATC_REVERSAL_ACCURACY = 0.526
+# Chỉ áp dụng cho các mã đã đo (VN30, HOSE). HNX có phiên PLO, UPCoM không có ATC.
+ATC_REVERSAL_SYMBOLS = frozenset(('ACB', 'BID', 'BSR', 'CTG', 'FPT', 'GAS', 'GVR', 'HDB', 'HPG', 'LPB', 'MBB', 'MCH', 'MSN', 'MWG', 'SAB', 'SHB', 'SSB', 'SSI', 'STB', 'TCB', 'VCB', 'VHM', 'VIB', 'VIC', 'VJC', 'VNM', 'VPB', 'VPL', 'VRE'))
+
+
+def _atc_reversal_hint(symbol: str, session_date: dt.date) -> Optional[str]:
+    """Hướng gợi ý cho phiên kế tiếp: ngược chiều biến động phiên ATC của `session_date`."""
+    if symbol.upper() not in ATC_REVERSAL_SYMBOLS:
+        return None
+    # Gợi ý chỉ đúng cho phiên ngay sau session_date; nếu dữ liệu ngày bị trễ thì bỏ.
+    if next_trading_day(session_date) != pick_target_trading_day():
+        return None
+    try:
+        from modules.api import vci_client
+        bars = vci_client.intraday(symbol, 600)
+    except Exception:
+        return None
+    day = bars[bars.index.date == session_date]
+    if day.empty:
+        return None
+    times = day.index.time
+    cont = day[times < dt.time(14, 30)]
+    atc = day[times >= dt.time(14, 45)]
+    if cont.empty or atc.empty:
+        return None
+    move = float(atc["close"].iloc[-1]) - float(cont["close"].iloc[-1])
+    if move > 0:
+        return "giảm"
+    if move < 0:
+        return "tăng"
+    return None
+
+
+def forecast_gap(symbol: str, alpha: float = 0.10, with_direction_hint: bool = True):
     """
     Dự báo log-return đóng cửa phiên kế tiếp + khoảng (1 - alpha).
 
@@ -681,8 +717,11 @@ def forecast_gap(symbol: str, alpha: float = 0.10):
     latest_market_date = pd.Timestamp(close.index[-1]).date()
 
     trade_signal = signal_from_return(mean)
+    direction_hint = _atc_reversal_hint(sym, latest_market_date) if with_direction_hint else None
     return {
         "symbol": sym,
+        "direction_hint": direction_hint,
+        "direction_hint_accuracy": ATC_REVERSAL_ACCURACY if direction_hint else None,
         "gap_ret_mean": mean,
         "gap_ret_ci": [ci_lo, ci_hi],
         "gap_ret_sigma": sigma,
@@ -976,7 +1015,7 @@ def refresh_stale_models(symbols: List[str]) -> Dict[str, str]:
         if not sym:
             continue
         try:
-            forecast_gap(sym)
+            forecast_gap(sym, with_direction_hint=False)
             status[sym] = "ready"
         except Exception as exc:
             status[sym] = f"error: {exc}"

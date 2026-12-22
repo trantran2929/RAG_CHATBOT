@@ -74,6 +74,20 @@ def _direction_note_lines(pack: Dict[str, Any]) -> list:
     return lines
 
 
+def _atc_hint_lines(pack: Dict[str, Any]) -> list:
+    """Gợi ý hướng phiên kế tiếp từ phiên ATC, kèm độ chính xác đo được."""
+    gap = pack.get("gap") if isinstance(pack.get("gap"), dict) else {}
+    hint = gap.get("direction_hint")
+    acc = gap.get("direction_hint_accuracy")
+    if not hint or not isinstance(acc, (int, float)):
+        return []
+    return [
+        f"- Gợi ý hướng: **{hint}** (ngược chiều phiên ATC hôm trước). Quy tắc này đúng "
+        f"{100 * acc:.1f}% số phiên khi kiểm tra 1 năm trên VN30, chỉ hơn đoán theo hướng đa số khoảng "
+        "1 điểm và lời trung bình nhỏ hơn phí giao dịch, nên chỉ để tham khảo."
+    ]
+
+
 def _format_intraday_pack(sym: str, pack: Dict[str, Any]) -> str:
     if not isinstance(pack, dict) or pack.get("mode") != "in_session":
         return ""
@@ -140,10 +154,17 @@ def _format_next_session_brief(sym: str, pack: Dict[str, Any]) -> str:
             if band is not None and last_close and abs(close_return_pct or 0.0) < 0.005:
                 lo_pct = 100.0 * (band["px_lo"] / last_close - 1.0)
                 hi_pct = 100.0 * (band["px_hi"] / last_close - 1.0)
+                gap = pack.get("gap") or {}
+                hint = gap.get("direction_hint")
+                hint_text = (
+                    f" Gợi ý hướng yếu: **{hint}** (đúng ~{100 * gap['direction_hint_accuracy']:.0f}% trong 1 năm kiểm tra,"
+                    " gần như ngang đoán theo hướng đa số, không bù được phí)."
+                    if hint and isinstance(gap.get("direction_hint_accuracy"), (int, float)) else ""
+                )
                 return (
-                    f"🔮 Phiên kế tiếp của {sym} ({target_day}): mô hình không dự báo được "
-                    f"hướng; giá đóng cửa có khoảng 90% khả năng nằm trong "
-                    f"{lo_pct:+.2f}% ~ {hi_pct:+.2f}% (tham khảo)."
+                    f"🔮 Phiên kế tiếp của {sym} ({target_day}): giá đóng cửa có khoảng 90% "
+                    f"khả năng nằm trong {lo_pct:+.2f}% ~ {hi_pct:+.2f}% so với giá gần nhất."
+                    f"{hint_text} (tham khảo)"
                 )
             if close_dir is not None and close_return_pct is not None:
                 return (
@@ -232,8 +253,9 @@ def _format_next_session_verbose(sym: str, pack: Dict[str, Any]) -> str:
                 f"- Giá đóng cửa dự kiến khoảng {px_mean:,.2f} VNĐ "
                 f"(dải {px_lo:,.2f} ~ {px_hi:,.2f}).",
                 *(
-                    ["- Mô hình không dự báo hướng: lấy giá gần nhất làm mốc, "
-                     "dải trên là khoảng 90% theo biến động gần đây."]
+                    ["- Mô hình không dự báo mức giá: lấy giá gần nhất làm mốc, "
+                     "dải trên là khoảng 90% theo biến động gần đây.",
+                     *_atc_hint_lines(pack)]
                     if no_direction
                     else [f"- Dự kiến {direction} khoảng {gap_pct:+.2f}%.",
                           f"- {_forecast_direction_line(signal)}"]

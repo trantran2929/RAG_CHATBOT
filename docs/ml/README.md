@@ -12,6 +12,7 @@ Tài liệu:
 - [forecast.md](forecast.md): cách dự báo production hoạt động, biến môi trường, lệnh kiểm tra.
 - [forecast-eval.md](forecast-eval.md): đánh giá walk-forward VN30 dẫn tới việc bỏ SARIMAX khỏi chatbot.
 - [direction-intraday-eval.md](direction-intraday-eval.md): đoán hướng phiên kế tiếp và dự báo trong phiên.
+- [new-info-direction-eval.md](new-info-direction-eval.md): đoán hướng bằng khối ngoại và giá cuối phiên.
 - [research.md](research.md): tóm tắt nghiên cứu tín hiệu, kết quả, kết luận và quy tắc nếu làm lại.
 - [research-log.md](research-log.md): nhật ký gốc đầy đủ của nghiên cứu (dài, chỉ để tra cứu).
 
@@ -44,7 +45,7 @@ Không sửa các file này trừ khi được yêu cầu rõ ràng (quy tắc t
 | Đường dẫn | Ý nghĩa |
 |---|---|
 | `models/<MÃ>_gap.pkl`, `<MÃ>_gap.json` | Model SARIMAX cũ; chatbot không còn đọc |
-| `models/forecast_eval/`, `models/direction_eval/` | Kết quả đánh giá walk-forward VN30 |
+| `models/forecast_eval/`, `models/direction_eval/`, `models/new_info_eval/` | Kết quả đánh giá walk-forward VN30 |
 | `models/HPG_gap.meta.json`, `VCB_gap.meta.json`, `VCB_gap.model.pkl` | Định dạng cũ, không còn được đọc |
 | `models/PNJ_backtest_trades.csv` | Xuất giao dịch backtest Pha 1 |
 | `models/phase1_*` | Kết quả backtest Pha 1 (validation bị từ chối) |

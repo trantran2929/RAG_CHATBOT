@@ -283,7 +283,8 @@ class RandomWalkEwmaForecastTest(unittest.TestCase):
         from modules.ML.forecast import pipeline
         from modules.ML.forecast.metrics import ewma_sigma
         close = self._close()
-        with patch.object(pipeline, "get_close_series", return_value=close):
+        with patch.object(pipeline, "get_close_series", return_value=close), \
+                patch.object(pipeline, "_atc_reversal_hint", return_value=None):
             out = pipeline.forecast_gap("fpt", alpha=0.10)
         sigma = ewma_sigma(np.log(close / close.shift(1)).dropna(), 0.94)
         self.assertEqual(out["gap_ret_mean"], 0.0)
@@ -299,9 +300,11 @@ class RandomWalkEwmaForecastTest(unittest.TestCase):
         calm = self._close()
         wild = calm.copy()
         wild.iloc[-5:] = wild.iloc[-6] * np.exp(np.cumsum([0.06, -0.06, 0.06, -0.06, 0.06]))
-        with patch.object(pipeline, "get_close_series", return_value=calm):
+        with patch.object(pipeline, "get_close_series", return_value=calm), \
+                patch.object(pipeline, "_atc_reversal_hint", return_value=None):
             calm_ci = pipeline.forecast_gap("FPT")["gap_ret_ci"]
-        with patch.object(pipeline, "get_close_series", return_value=wild):
+        with patch.object(pipeline, "get_close_series", return_value=wild), \
+                patch.object(pipeline, "_atc_reversal_hint", return_value=None):
             wild_ci = pipeline.forecast_gap("FPT")["gap_ret_ci"]
         self.assertGreater(wild_ci[1], calm_ci[1])
 
@@ -375,6 +378,55 @@ class MinuteReversalTest(unittest.TestCase):
         self.assertEqual(out["pm_band"]["px_mean"], 50.0)
         self.assertEqual(out["base_from"], "AM_close")
         self.assertAlmostEqual(out["direction_accuracy"], 0.656)
+
+
+class AtcReversalHintTest(unittest.TestCase):
+    def _bars(self, last_cont, atc):
+        idx = list(pd.date_range("2026-12-18 14:20", periods=10, freq="min")) + [pd.Timestamp("2026-12-18 14:45")]
+        closes = [last_cont] * 10 + [atc]
+        return pd.DataFrame({"close": closes}, index=pd.DatetimeIndex(idx))
+
+    def setUp(self):
+        from modules.ML.forecast import pipeline
+        p = patch.object(pipeline, "pick_target_trading_day", return_value=dt.date(2026, 12, 21))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_hint_is_opposite_of_atc_move(self):
+        from modules.ML.forecast import pipeline
+        day = dt.date(2026, 12, 18)
+        with patch("modules.api.vci_client.intraday", return_value=self._bars(50.0, 50.3)):
+            self.assertEqual(pipeline._atc_reversal_hint("FPT", day), "giảm")
+        with patch("modules.api.vci_client.intraday", return_value=self._bars(50.0, 49.8)):
+            self.assertEqual(pipeline._atc_reversal_hint("FPT", day), "tăng")
+        with patch("modules.api.vci_client.intraday", return_value=self._bars(50.0, 50.0)):
+            self.assertIsNone(pipeline._atc_reversal_hint("FPT", day))
+        # Không có nến của đúng phiên đó (vd. dữ liệu cũ) thì không gợi ý.
+        with patch("modules.api.vci_client.intraday", return_value=self._bars(50.0, 50.3)):
+            self.assertIsNone(pipeline._atc_reversal_hint("FPT", dt.date(2026, 12, 19)))
+
+    def test_hint_only_for_evaluated_symbols_and_fresh_data(self):
+        from modules.ML.forecast import pipeline
+        bars = self._bars(50.0, 50.3)
+        with patch("modules.api.vci_client.intraday", return_value=bars) as intraday:
+            self.assertIsNone(pipeline._atc_reversal_hint("SHS", dt.date(2026, 12, 18)))  # HNX
+            # Dữ liệu ngày trễ: phiên gần nhất là 17/12 nhưng phiên được dự báo là 21/12.
+            self.assertIsNone(pipeline._atc_reversal_hint("FPT", dt.date(2026, 12, 17)))
+            intraday.assert_not_called()
+
+    def test_forecast_gap_exposes_hint_without_changing_mean(self):
+        from modules.ML.forecast import pipeline
+        rng = np.random.default_rng(4)
+        close = pd.Series(20000 * np.exp(np.cumsum(rng.normal(0, 0.02, 300))),
+                          index=pd.bdate_range("2025-01-01", periods=300))
+        with patch.object(pipeline, "get_close_series", return_value=close), \
+                patch.object(pipeline, "_atc_reversal_hint", return_value="tăng") as hint:
+            out = pipeline.forecast_gap("FPT")
+        hint.assert_called_once_with("FPT", close.index[-1].date())
+        self.assertEqual(out["direction_hint"], "tăng")
+        self.assertAlmostEqual(out["direction_hint_accuracy"], 0.526)
+        self.assertEqual(out["gap_ret_mean"], 0.0)
+        self.assertEqual(out["trade_signal"], "NO_TRADE")
 
 
 if __name__ == "__main__":
