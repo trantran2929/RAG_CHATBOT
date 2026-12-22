@@ -83,6 +83,7 @@ flowchart LR
 | Nạp tin | `modules/ingestion/` | Thu thập tin CafeF, tiền xử lý, chống trùng, nạp vào Qdrant; chạy trong Docker. Chi tiết: [docs/ingestion.md](docs/ingestion.md) |
 | Dự báo ML | `modules/ML/forecast/` | SARIMAX/AutoReg dự báo phiên kế tiếp, là phần ML duy nhất chatbot dùng |
 | Nghiên cứu ML | `modules/ML/research/` | Nghiên cứu tín hiệu giao dịch Pha 1–4, **đã dừng**. Kết quả khóa trong `models/`. Chi tiết: [docs/ml/](docs/ml/README.md) |
+| Triển khai | `deploy/` | Docker Compose, Caddy và cấu hình mẫu để đưa sản phẩm lên mạng. Chi tiết: [deploy/README.md](deploy/README.md) |
 | Giao diện cũ | `ui/app.py` | Giao diện Streamlit đơn giản (`python main.py`) |
 
 ---
@@ -232,8 +233,23 @@ python main.py
 | `POST /portfolio/analyze` | Lãi lỗ, tỷ trọng và cảnh báo tập trung của danh mục |
 
 Bảo mật: đặt `API_KEY` để bắt buộc gửi tiêu đề HTTP `X-API-Key`; thêm tên miền của giao diện web vào `CORS_ORIGINS`.
-Khi đưa giao diện web lên Vercel, máy chủ backend cùng Qdrant, Redis, mô hình nhúng (embedding) và vLLM vẫn chạy trên
-máy riêng và cần URL HTTPS công khai (xem [web/README.md](web/README.md)).
+Khi đưa giao diện web lên Vercel, máy chủ backend cùng Qdrant, Redis và mô hình nhúng (embedding) vẫn chạy trên
+máy riêng và cần địa chỉ HTTPS công khai (xem mục [Đưa sản phẩm lên mạng](#đưa-sản-phẩm-lên-mạng)).
+
+---
+
+## Đưa sản phẩm lên mạng
+
+Để người khác mở được bản đồ VN30 và chatbot qua một đường link công khai:
+
+- Giao diện `web/` chạy trên Vercel (gói miễn phí).
+- Mô hình ngôn ngữ dùng OpenAI API (`gpt-4o-mini`, trả theo lượt) thay cho vLLM; chỉ cần đổi
+  `LLM_BASE_URL`, `LLM_MODEL_NAME`, `LLM_API_KEY`.
+- Máy chủ backend, Redis, Qdrant và dịch vụ nạp tin chạy bằng `deploy/docker-compose.yml`, theo
+  một trong hai cách: máy Windows của bạn mở ra Internet bằng Tailscale Funnel, hoặc máy Oracle Cloud
+  Always Free có Caddy cấp HTTPS.
+
+Hướng dẫn từng bước: [deploy/README.md](deploy/README.md).
 
 ---
 
@@ -251,5 +267,6 @@ cd web; npm test                 # test các hàm thuần của giao diện web
 - [AGENT.md](AGENT.md): kiến trúc trợ lý, danh sách công cụ, cấu hình vLLM.
 - [web/README.md](web/README.md): tính năng và cấu trúc giao diện web.
 - [docs/ingestion.md](docs/ingestion.md): thu thập tin CafeF và nạp vào Qdrant.
+- [deploy/README.md](deploy/README.md): đưa sản phẩm lên mạng (Vercel, OpenAI API, Tailscale Funnel hoặc Oracle Cloud).
 - [docs/ml/README.md](docs/ml/README.md): phần ML (dự báo đang dùng và nghiên cứu đã dừng).
 - [CLAUDE.md](CLAUDE.md): quy tắc làm việc trong repo.
