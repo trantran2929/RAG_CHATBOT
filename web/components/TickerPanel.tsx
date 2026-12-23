@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { explainMove, fetchHistory, summarizeNews, type HistoryRow } from "@/lib/api";
 import type { MoveExplanation } from "@/lib/live";
 import { formatBillion, type Tile } from "@/lib/mapLayout";
+import { stripMarkdown } from "@/lib/text";
 
 function Sparkline({ rows }: { rows: HistoryRow[] }) {
   if (rows.length < 2) return null;
@@ -38,7 +39,7 @@ function WhyMoved({ symbol, pushed }: { symbol: string; pushed: MoveExplanation 
   return (
     <>
       <h3>Vì sao biến động?</h3>
-      {shown && <div className="summary">{shown.text}</div>}
+      {shown && <div className="summary">{stripMarkdown(shown.text)}</div>}
       {shown && shown.news.length > 0 && (
         <ul className="sources">
           {shown.news.slice(0, 3).map((n, i) => (
@@ -102,7 +103,7 @@ export default function TickerPanel({ tile, watched, pushedMove, onToggleWatch, 
       <h3>Tin tức CafeF</h3>
       {error && <p className="error">Không tóm tắt được: {error}</p>}
       {!error && summary === null && <p className="muted">Chatbot đang đọc tin…</p>}
-      {summary && <div className="summary">{summary}</div>}
+      {summary && <div className="summary">{stripMarkdown(summary)}</div>}
       {sources.length > 0 && (
         <ul className="sources">
           {sources.slice(0, 5).map((s, i) => (
