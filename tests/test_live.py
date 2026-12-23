@@ -214,5 +214,43 @@ class LiveEndpointTests(unittest.TestCase):
         self.assertEqual(self.client.get("/news/alerts?since=1").json()["alerts"], [])
 
 
+class IntradayTests(unittest.TestCase):
+    @staticmethod
+    def _frame(start, n, base):
+        idx = pd.date_range(start, periods=n, freq="1min")
+        return pd.DataFrame({"open": base, "high": base, "low": base,
+                             "close": [base + i for i in range(n)], "volume": 1.0}, index=idx)
+
+    def test_keeps_last_day_samples_every_step_and_ends_at_latest(self):
+        two_days = pd.concat([self._frame("2026-12-22 14:00", 5, 900.0),
+                              self._frame("2026-12-23 09:00", 12, 1000.0)])
+        with patch.object(vci_client, "symbols_by_group", return_value=["FPT"]), \
+                patch.object(vci_client, "intraday_board", return_value={"FPT": two_days}):
+            out = live.vn30_intraday(step_min=5)
+        pts = out["series"]["FPT"]
+        self.assertEqual(out["session_date"], "2026-12-23")
+        self.assertEqual([p[1] for p in pts], [1000.0, 1005.0, 1010.0, 1011.0])
+        first = datetime.fromtimestamp(pts[0][0], live.VN_TZ)
+        self.assertEqual((first.hour, first.minute), (9, 0))
+
+    def test_empty_upstream_raises(self):
+        with patch.object(vci_client, "symbols_by_group", return_value=["FPT"]), \
+                patch.object(vci_client, "intraday_board", return_value={}):
+            with self.assertRaises(RuntimeError):
+                live.vn30_intraday()
+
+    def test_endpoint_caches_and_maps_errors_to_502(self):
+        client = TestClient(server.app)
+        server._INTRADAY_CACHE.update(at=0.0, data=None)
+        with patch.object(live, "vn30_intraday", side_effect=RuntimeError("down")):
+            self.assertEqual(client.get("/market/vn30/intraday").status_code, 502)
+        payload = {"group": "VN30", "series": {"FPT": [[1, 2.0]]}}
+        with patch.object(live, "vn30_intraday", return_value=payload) as fn:
+            a = client.get("/market/vn30/intraday").json()
+            b = client.get("/market/vn30/intraday").json()
+        self.assertEqual(a, b)
+        self.assertEqual(fn.call_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

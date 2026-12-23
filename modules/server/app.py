@@ -284,6 +284,30 @@ def market_vn30() -> Dict[str, Any]:
     return data
 
 
+_INTRADAY_CACHE: Dict[str, Any] = {"at": 0.0, "data": None}
+INTRADAY_CACHE_SEC = int(os.getenv("INTRADAY_CACHE_SEC", "60"))
+
+
+@app.get("/market/vn30/intraday", dependencies=protected)
+def market_vn30_intraday() -> Dict[str, Any]:
+    """Đường giá trong phiên (mỗi 5 phút) của từng mã VN30, cho "dòng chạy" trên bản đồ 3D.
+    Trước giờ mở cửa trả phiên gần nhất. Cache INTRADAY_CACHE_SEC giây."""
+    import time
+
+    from modules.server import live
+
+    now = time.monotonic()
+    cached = _INTRADAY_CACHE["data"]
+    if cached is not None and now - _INTRADAY_CACHE["at"] < INTRADAY_CACHE_SEC:
+        return cached
+    try:
+        data = to_jsonable(live.vn30_intraday())
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"Không lấy được giá trong phiên VN30: {exc}")
+    _INTRADAY_CACHE.update(at=now, data=data)
+    return data
+
+
 @app.get("/stocks/{symbol}/explain-move", dependencies=protected)
 def explain_move(symbol: str) -> Dict[str, Any]:
     """2–3 câu về các yếu tố có thể liên quan tới biến động của mã trong phiên

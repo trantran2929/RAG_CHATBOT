@@ -4,6 +4,9 @@ Frontend hiển thị rổ VN30 dạng khối 3D:
 
 - **Chiều cao**: giá trị giao dịch phiên gần nhất (giá × khối lượng), thang căn bậc hai.
 - **Màu**: % thay đổi so với phiên trước (xanh tăng, đỏ giảm, vàng đứng giá, đậm dần tới ±4%).
+- **Dòng chạy**: mỗi ô có đường giá trong phiên (mỗi 5 phút) dựng ở mép sau nóc ô, vạch đứt là giá
+  tham chiếu, chấm cuối là giá mới nhất. Đường tải lại mỗi phút và nối thêm giá khớp từ luồng
+  trực tiếp; trước giờ mở cửa là đường của phiên gần nhất. Tên mã và % nằm phẳng trên nóc ô.
 - **Bấm vào mã**: panel bên phải có giá, biểu đồ 30 phiên và chatbot tóm tắt tin CafeF của mã đó.
 
 - **Trực tiếp**: bản đồ nhận cập nhật qua Server-Sent Events (`GET /live/stream`), khối
@@ -32,7 +35,7 @@ Frontend hiển thị rổ VN30 dạng khối 3D:
   chạy trên Chrome/Edge (âm thanh được trình duyệt gửi tới dịch vụ nhận dạng của Google/Microsoft);
   Firefox chỉ có ô gõ. Giọng đọc cần máy có giọng tiếng Việt (Windows: Settings → Time & language → Speech).
 
-Dữ liệu lấy từ backend FastAPI (`modules/server/app.py`): `GET /market/vn30`,
+Dữ liệu lấy từ backend FastAPI (`modules/server/app.py`): `GET /market/vn30`, `GET /market/vn30/intraday`,
 `GET /live/stream` (SSE: sự kiện `vn30`, `alert`, `move`, `status`), `GET /news/alerts`,
 `GET /stocks/{mã}/explain-move`, `POST /portfolio/analyze`,
 `GET /stocks/{mã}/history`, `POST /chat`.
@@ -64,6 +67,7 @@ cũng đọc được. Nó chỉ chặn được gọi ngẫu nhiên, không ph�
 - `components/TickerPanel.tsx`: panel chi tiết + tóm tắt tin qua `/chat`.
 - `lib/mapLayout.ts`: hàm thuần xếp lưới, chiều cao, màu (có test).
 - `lib/api.ts`: gọi backend.
+- `lib/intraday.ts`: hàm thuần cho dòng chạy (nối giá trực tiếp, tọa độ đường, màu), có test.
 - `lib/live.ts`: hàm thuần cho cảnh báo (gộp, lọc theo mã theo dõi, ô nhấp nháy), có test.
 - `components/AlertFeed.tsx`: khung tin mới theo mã.
 - `components/PortfolioPanel.tsx`, `lib/portfolio.ts`: danh mục ảo (hàm thuần có test).

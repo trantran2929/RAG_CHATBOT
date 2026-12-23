@@ -1,10 +1,11 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Billboard, OrbitControls, Text } from "@react-three/drei";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Line, OrbitControls, Text } from "@react-three/drei";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
+import { CHART_WIDTH, chartGeometry, lineColor, type Point } from "@/lib/intraday";
 import { impactColor, type Direction } from "@/lib/live";
 import type { Tile } from "@/lib/mapLayout";
 
@@ -39,17 +40,39 @@ function CameraRig({ focus }: { focus: CameraFocus }) {
   return null;
 }
 
-function TileBox({ tile, selected, pulse, highlighted, onSelect }: {
+/** "Dòng chạy": đường giá trong phiên dựng đứng ở mép sau của nóc ô, kèm vạch giá tham chiếu. */
+function IntradayLine({ points, reference }: { points: Point[]; reference: number | null }) {
+  const { line, ref } = useMemo(() => chartGeometry(points, reference), [points, reference]);
+  if (line.length < 2) return null;
+  const color = lineColor(points, reference);
+  return (
+    <>
+      {ref !== null && (
+        <Line points={[[-CHART_WIDTH / 2, ref, 0], [CHART_WIDTH / 2, ref, 0]]} color="#9ca3af"
+          lineWidth={1} dashed dashSize={0.06} gapSize={0.05} transparent opacity={0.7} />
+      )}
+      <Line points={line} color={color} lineWidth={2.2} />
+      <mesh position={line[line.length - 1]}>
+        <sphereGeometry args={[0.035, 10, 10]} />
+        <meshBasicMaterial color={color} />
+      </mesh>
+    </>
+  );
+}
+
+function TileBox({ tile, selected, pulse, highlighted, points, onSelect }: {
   tile: Tile;
   selected: boolean;
   pulse?: Pulse;
   highlighted: boolean;
+  points?: Point[];
   onSelect: (symbol: string) => void;
 }) {
   const [hover, setHover] = useState(false);
   const mesh = useRef<THREE.Mesh>(null);
   const material = useRef<THREE.MeshStandardMaterial>(null);
-  const label = useRef<THREE.Group>(null);
+  const top = useRef<THREE.Group>(null);
+  const flatLabel = useRef<THREE.Group>(null);
   const group = useRef<THREE.Group>(null);
   // Vị trí ban đầu cố định; sau đó useFrame trượt dần tới vị trí mới khi thứ hạng thay đổi.
   const [start] = useState<[number, number, number]>(() => [tile.x, 0, tile.z]);
@@ -57,8 +80,13 @@ function TileBox({ tile, selected, pulse, highlighted, onSelect }: {
   const pct = tile.percent_change;
 
   // Chiều cao/vị trí chuyển dần khi giá trị giao dịch cập nhật; ô có tin mới thì phát sáng nhấp nháy.
-  useFrame(({ clock }, delta) => {
+  useFrame(({ clock, camera }, delta) => {
     const k = Math.min(1, delta * 3);
+    // Xoay nhãn phẳng quanh trục đứng theo hướng camera để chữ luôn đọc xuôi.
+    if (flatLabel.current && group.current) {
+      const az = Math.atan2(camera.position.x - group.current.position.x, camera.position.z - group.current.position.z);
+      flatLabel.current.rotation.set(-Math.PI / 2, az, 0, "YXZ");
+    }
     height.current += (tile.height - height.current) * k;
     if (group.current) {
       group.current.position.x += (tile.x - group.current.position.x) * k;
@@ -66,7 +94,7 @@ function TileBox({ tile, selected, pulse, highlighted, onSelect }: {
     }
     const h = height.current;
     if (mesh.current) { mesh.current.scale.y = h; mesh.current.position.y = h / 2; }
-    if (label.current) label.current.position.y = h + 0.45;
+    if (top.current) top.current.position.y = h;
     const mat = material.current;
     if (!mat) return;
     if (pulse && Date.now() < pulse.untilMs) {
@@ -94,23 +122,31 @@ function TileBox({ tile, selected, pulse, highlighted, onSelect }: {
         <boxGeometry args={[1.1, 1, 1.1]} />
         <meshStandardMaterial ref={material} color={tile.color} emissive="#000000" emissiveIntensity={0} />
       </mesh>
-      {/* Chữ 3D (troika) thay cho <Html>: <Html> tạo React root riêng và báo lỗi unmount với React 19. */}
-      <Suspense fallback={null}>
-      <Billboard ref={label} position={[0, tile.height + 0.45, 0]}>
-        <Text font={LABEL_FONT} fontSize={0.3} color="#f9fafb" outlineWidth={0.02} outlineColor="#000000" anchorY="bottom">
-          {tile.symbol}
-        </Text>
-        <Text font={LABEL_FONT} fontSize={0.22} color="#e5e7eb" outlineWidth={0.015} outlineColor="#000000" anchorY="top" position={[0, -0.02, 0]}>
-          {pct === null ? "—" : `${pct > 0 ? "+" : ""}${pct.toFixed(2)}%`}
-        </Text>
-      </Billboard>
-      </Suspense>
+      {/* Nhãn nằm phẳng trên nóc ô (không chồng lên nhau như nhãn dựng đứng), đường giá dựng ở mép sau. */}
+      <group ref={top} position={[0, tile.height, 0]}>
+        <Suspense fallback={null}>
+          <group ref={flatLabel} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0.08]}>
+            <Text font={LABEL_FONT} fontSize={0.3} color="#f9fafb" outlineWidth={0.015} outlineColor="#000000" anchorY="bottom">
+              {tile.symbol}
+            </Text>
+            <Text font={LABEL_FONT} fontSize={0.19} color="#f3f4f6" outlineWidth={0.012} outlineColor="#000000" anchorY="top" position={[0, -0.02, 0]}>
+              {pct === null ? "—" : `${pct > 0 ? "+" : ""}${pct.toFixed(2)}%`}
+            </Text>
+          </group>
+        </Suspense>
+        {points && (
+          <group position={[0, 0.08, -0.5]}>
+            <IntradayLine points={points} reference={tile.reference} />
+          </group>
+        )}
+      </group>
     </group>
   );
 }
 
-export default function Vn30Map({ tiles, selected, onSelect, pulses, focus, highlighted }: {
+export default function Vn30Map({ tiles, selected, onSelect, pulses, focus, highlighted, series }: {
   tiles: Tile[];
+  series?: Record<string, Point[]>;
   selected: string | null;
   onSelect: (symbol: string) => void;
   pulses?: Map<string, Pulse>;
@@ -128,7 +164,7 @@ export default function Vn30Map({ tiles, selected, onSelect, pulses, focus, high
       </mesh>
       {tiles.map((t) => (
         <TileBox key={t.symbol} tile={t} selected={t.symbol === selected} pulse={pulses?.get(t.symbol)}
-          highlighted={highlighted?.includes(t.symbol) ?? false} onSelect={onSelect} />
+          highlighted={highlighted?.includes(t.symbol) ?? false} points={series?.[t.symbol]} onSelect={onSelect} />
       ))}
       <CameraRig focus={focus ?? null} />
       <OrbitControls makeDefault maxPolarAngle={Math.PI / 2.2} minDistance={6} maxDistance={30} />
