@@ -84,12 +84,43 @@ def _fit_autoreg_returns(prices: pd.Series, steps: int = 1) -> Dict:
     returns = np.log(close / close.shift(1)).dropna()
     if len(returns) < 12:
         raise ValueError("Không đủ dữ liệu để huấn luyện AutoReg.")
+    # Nến phút/ngày giao dịch không có tần suất đều (nghỉ trưa, cuối tuần); statsmodels
+    # khi đó không dự báo được với DatetimeIndex ("No supported index"), nên fit trên vị trí.
+    returns = pd.Series(returns.to_numpy(dtype="float64"), index=pd.RangeIndex(len(returns)))
     lags = min(5, max(1, len(returns) // 8))
     # statsmodels 0.15 đã bỏ tham số old_names; tên tham số mới là mặc định.
     fit = AutoReg(returns, lags=lags, trend="ct").fit()
     pred = np.asarray(fit.predict(len(returns), len(returns) + steps - 1), dtype=float)
     sigma = float(np.std(fit.resid, ddof=1)) if len(fit.resid) > 1 else 0.0
     return {"returns": pred, "sigma": sigma, "fit": fit, "lags": lags}
+
+
+# Đánh giá trên VN30, 60 phiên (docs/ml/direction-intraday-eval.md):
+# - Phút kế tiếp: giá đi ngược phút có đổi giá gần nhất 69% số lần, nhưng chỉ khi dùng đúng
+#   nến ngay trước; trễ 1 phút là còn 50%. Chatbot luôn trễ (cache, người đọc) nên không nêu hướng.
+# - Nến đầu phiên chiều (dự báo lúc nghỉ trưa, không có giao dịch xen giữa): ngược phút có đổi
+#   giá cuối buổi sáng 65,6%. Đây là dao động giữa giá mua/bán, không phải xu hướng.
+PM_REVERSAL_ACCURACY = 0.656
+PM_BAND_COVERAGE = 0.81
+MINUTE_REVERSAL_NOTE = (
+    "đây là nhịp bật giữa giá mua và giá bán, không phải xu hướng, "
+    "và biên độ quá nhỏ để bù phí giao dịch"
+)
+IN_SESSION_NO_DIRECTION_NOTE = (
+    "không nêu hướng phút kế tiếp: quy luật bật giá chỉ đúng với nến ngay sau "
+    "và về mức 50% khi dữ liệu trễ 1 phút"
+)
+
+
+def _minute_reversal(prices: pd.Series) -> Tuple[Optional[str], float]:
+    """Hướng = ngược dấu return 1 phút khác 0 gần nhất; sigma = độ lệch chuẩn return 1 phút."""
+    close = pd.to_numeric(prices, errors="coerce").dropna().astype("float64")
+    returns = np.log(close / close.shift(1)).dropna().to_numpy()
+    sigma = float(np.std(returns, ddof=1)) if len(returns) > 1 else float("nan")
+    nonzero = returns[returns != 0]
+    if len(nonzero) == 0:
+        return None, sigma
+    return ("giảm" if nonzero[-1] > 0 else "tăng"), sigma
 
 
 def _signal_threshold_return(
@@ -623,7 +654,43 @@ def _drop_unfinished_session(close: pd.Series, now: Optional[dt.datetime] = None
     return close
 
 
-def forecast_gap(symbol: str, alpha: float = 0.10):
+# docs/ml/new-info-direction-eval.md: phiên kế tiếp đi ngược phiên ATC của phiên trước
+# 52,6% số lần (29 mã VN30 × 244 phiên; đoán theo hướng đa số 51,7% trên cùng các phiên).
+# Lợi nhuận trung bình ~5,7 bps/lần, nhỏ hơn nhiều phí khứ hồi 35 bps.
+ATC_REVERSAL_ACCURACY = 0.526
+# Chỉ áp dụng cho các mã đã đo (VN30, HOSE). HNX có phiên PLO, UPCoM không có ATC.
+ATC_REVERSAL_SYMBOLS = frozenset(('ACB', 'BID', 'BSR', 'CTG', 'FPT', 'GAS', 'GVR', 'HDB', 'HPG', 'LPB', 'MBB', 'MCH', 'MSN', 'MWG', 'SAB', 'SHB', 'SSB', 'SSI', 'STB', 'TCB', 'VCB', 'VHM', 'VIB', 'VIC', 'VJC', 'VNM', 'VPB', 'VPL', 'VRE'))
+
+
+def _atc_reversal_hint(symbol: str, session_date: dt.date) -> Optional[str]:
+    """Hướng gợi ý cho phiên kế tiếp: ngược chiều biến động phiên ATC của `session_date`."""
+    if symbol.upper() not in ATC_REVERSAL_SYMBOLS:
+        return None
+    # Gợi ý chỉ đúng cho phiên ngay sau session_date; nếu dữ liệu ngày bị trễ thì bỏ.
+    if next_trading_day(session_date) != pick_target_trading_day():
+        return None
+    try:
+        from modules.api import vci_client
+        bars = vci_client.intraday(symbol, 600)
+    except Exception:
+        return None
+    day = bars[bars.index.date == session_date]
+    if day.empty:
+        return None
+    times = day.index.time
+    cont = day[times < dt.time(14, 30)]
+    atc = day[times >= dt.time(14, 45)]
+    if cont.empty or atc.empty:
+        return None
+    move = float(atc["close"].iloc[-1]) - float(cont["close"].iloc[-1])
+    if move > 0:
+        return "giảm"
+    if move < 0:
+        return "tăng"
+    return None
+
+
+def forecast_gap(symbol: str, alpha: float = 0.10, with_direction_hint: bool = True):
     """
     Dự báo log-return đóng cửa phiên kế tiếp + khoảng (1 - alpha).
 
@@ -650,8 +717,11 @@ def forecast_gap(symbol: str, alpha: float = 0.10):
     latest_market_date = pd.Timestamp(close.index[-1]).date()
 
     trade_signal = signal_from_return(mean)
+    direction_hint = _atc_reversal_hint(sym, latest_market_date) if with_direction_hint else None
     return {
         "symbol": sym,
+        "direction_hint": direction_hint,
+        "direction_hint_accuracy": ATC_REVERSAL_ACCURACY if direction_hint else None,
         "gap_ret_mean": mean,
         "gap_ret_ci": [ci_lo, ci_hi],
         "gap_ret_sigma": sigma,
@@ -766,36 +836,26 @@ def predict_next_step_in_session(symbol: str, source: str = "VCI"):
     intraday = _get_intraday_best(sym)
     if intraday is not None and not intraday.empty and "close" in intraday.columns:
         now_naive = now.replace(tzinfo=None)
-        intraday = intraday[intraday.index <= now_naive]
+        intraday = intraday[(intraday.index <= now_naive) & (intraday.index.date == now.date())]
 
         close = intraday["close"].astype("float64").dropna()
         if len(close) >= 13:
-            trained = _fit_autoreg_returns(close, steps=3)
-            mu = float(trained["returns"][0])
-            sig = float(trained["sigma"])
+            _, sig = _minute_reversal(close)
             last_px = float(close.iloc[-1])
-            path = []
-            px = last_px
-            for predicted_return in trained["returns"]:
-                px *= float(np.exp(predicted_return))
-                path.append(px)
-            series_pred = pd.Series(path, index=pd.RangeIndex(1, 1+len(path), name="t+step"))
-
-            direction = direction_from_return(mu)
-            step_conf = _confidence_from_mu_sigma(mu, sig)
-
+            z = 1.6448536269514722
             return {
                 "error": None,
                 "session": "AM" if st == "morning" else "PM",
-                "next_step_dir": direction,
-                "ret_mean": mu,
+                "next_step_dir": "chưa rõ",
+                "ret_mean": 0.0,
                 "ret_std": sig,
-                "step_confidence": step_conf,
+                "step_confidence": "low",
+                "direction_note": IN_SESSION_NO_DIRECTION_NOTE,
                 "last_px": last_px,
-                "path_pred": series_pred,
+                "step_band": [last_px * float(np.exp(-z * sig)), last_px * float(np.exp(z * sig))],
+                "path_pred": pd.Series(dtype=float),
                 "source_used": "intraday",
-                "model": "AutoReg",
-                "model_lags": trained["lags"],
+                "model": "dải theo độ lệch chuẩn return 1 phút trong ngày",
                 "mode": "in_session"
             }
 
@@ -868,25 +928,43 @@ def predict_next_session(symbol: str, alpha: float = 0.10, source: str = "VCI"):
         }
 
     intraday = get_intraday_df(sym, source=source, interval="5m", days=1)
-    base_px = None
-    trained = None
-    trained_from = "daily"
+    z = 1.6448536269514722 if abs(alpha - 0.10) < 1e-9 else 1.959963984540054
     if intraday is not None and not intraday.empty and "close" in intraday.columns:
         am_part = intraday[intraday.index.time <= dt.time(11, 30)]
         if am_part is not None and len(am_part["close"].dropna()) >= 13:
             prices = am_part["close"].dropna()
             base_px = float(prices.iloc[-1])
-            trained = _fit_autoreg_returns(prices, steps=1)
-            trained_from = "intraday"
-    if trained is None:
-        df = get_prices_df(sym, days=90)
-        prices = df["close"].dropna()
-        base_px = float(prices.iloc[-1])
-        trained = _fit_autoreg_returns(prices, steps=1)
+            direction, sigma = _minute_reversal(prices)
+            sigma = max(sigma, 1e-6)
+            pm_band = _price_from_ret(base_px, 0.0, [-z * sigma, z * sigma])
+            # Chỉ đánh giá lúc nghỉ trưa (đủ nến buổi sáng). Trong phiên sáng không nêu hướng.
+            at_lunch = _session_status(now) == "lunch"
+            if not at_lunch:
+                direction = None
+            return {
+                "mode": "next_session",
+                "next_session": "PM",
+                "target_day": target_day,
+                "pm_band": pm_band,
+                "pm_direction": direction or "chưa rõ",
+                "pm_gap_pct": 0.0,
+                "pm_confidence": "medium" if direction else "low",
+                "pm_band_coverage": PM_BAND_COVERAGE,
+                **({"direction_accuracy": PM_REVERSAL_ACCURACY,
+                    "direction_note": MINUTE_REVERSAL_NOTE} if direction else {}),
+                "base_from": "AM_close",
+                "model": "đảo chiều phút cuối phiên sáng",
+                "timestamp": get_time_vn(),
+                "note": "Nến đầu phiên chiều: hướng ngược phút có đổi giá cuối phiên sáng."
+            }
+    # Thiếu nến buổi sáng: fallback AutoReg trên giá ngày (chưa được đánh giá).
+    df = get_prices_df(sym, days=90)
+    prices = df["close"].dropna()
+    base_px = float(prices.iloc[-1])
+    trained = _fit_autoreg_returns(prices, steps=1)
 
     ret_pred = float(trained["returns"][0])
     sigma = max(float(trained["sigma"]), 1e-6)
-    z = 1.6448536269514722 if abs(alpha - 0.10) < 1e-9 else 1.959963984540054
     ampm = {"PM": {"ret_pred": ret_pred, "ret_ci": [ret_pred - z*sigma, ret_pred + z*sigma]}}
     pm_band = _price_from_ret(base_px, ampm["PM"]["ret_pred"], ampm["PM"]["ret_ci"])
     pm_dir, pm_gap_pct, pm_conf = _dir_from_gap(base_px, pm_band)
@@ -899,7 +977,7 @@ def predict_next_session(symbol: str, alpha: float = 0.10, source: str = "VCI"):
         "pm_direction": pm_dir,
         "pm_gap_pct": pm_gap_pct,
         "pm_confidence": pm_conf,
-        "base_from": "AM_close" if trained_from == "intraday" else "last_close_daily",
+        "base_from": "last_close_daily",
         "model": "AutoReg",
         "model_lags": trained["lags"],
         "timestamp": get_time_vn(),
@@ -937,7 +1015,7 @@ def refresh_stale_models(symbols: List[str]) -> Dict[str, str]:
         if not sym:
             continue
         try:
-            forecast_gap(sym)
+            forecast_gap(sym, with_direction_hint=False)
             status[sym] = "ready"
         except Exception as exc:
             status[sym] = f"error: {exc}"

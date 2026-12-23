@@ -14,7 +14,7 @@ pipeline ML dự báo/tín hiệu giao dịch.
 - `modules/api/`: công cụ gọi dữ liệu ngoài (giá cổ phiếu qua API Vietcap trong `vci_client.py`, tin tức,
   dự báo, thời gian, thời tiết).
 - `modules/ingestion/`: crawl CafeF, tiền xử lý, nạp vào Qdrant (chạy trong Docker).
-- `modules/ML/forecast/`: dự báo phiên kế tiếp (random walk + dải EWMA, AutoReg trong phiên), phần duy nhất chatbot dùng.
+- `modules/ML/forecast/`: dự báo phiên kế tiếp (random walk + dải EWMA, dải trong phiên, hướng nến đầu phiên chiều), phần duy nhất chatbot dùng.
   `modules/ML/research/`: nghiên cứu tín hiệu Pha 1–4 (đã dừng). Tài liệu ở `docs/ml/`.
   Kết quả và config đã khóa nằm ở `models/`.
 - `ui/app.py`: giao diện Streamlit (`python main.py`).

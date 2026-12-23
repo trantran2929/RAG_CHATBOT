@@ -1,0 +1,186 @@
+{
+  "end": "2026-12-18",
+  "symbols": [
+    "ACB",
+    "BID",
+    "BSR",
+    "CTG",
+    "FPT",
+    "GAS",
+    "GVR",
+    "HDB",
+    "HPG",
+    "LPB",
+    "MBB",
+    "MCH",
+    "MSN",
+    "MWG",
+    "SAB",
+    "SHB",
+    "SSB",
+    "SSI",
+    "STB",
+    "TCB",
+    "VCB",
+    "VHM",
+    "VIB",
+    "VIC",
+    "VJC",
+    "VNM",
+    "VPB",
+    "VPL",
+    "VRE"
+  ],
+  "daily": {
+    "scores": [
+      {
+        "rule": "sarimax",
+        "n": 6281,
+        "hits": 3164,
+        "accuracy": 0.5037414424454705,
+        "p_value": 0.28081695224550135,
+        "share_symbols_above_50": 0.5172413793103449
+      },
+      {
+        "rule": "hist_mean",
+        "n": 6657,
+        "hits": 3264,
+        "accuracy": 0.49031095087877424,
+        "p_value": 0.944459668054609,
+        "share_symbols_above_50": 0.3448275862068966
+      },
+      {
+        "rule": "momentum_1d",
+        "n": 6137,
+        "hits": 3043,
+        "accuracy": 0.49584487534626037,
+        "p_value": 0.7465833690100798,
+        "share_symbols_above_50": 0.4482758620689655
+      },
+      {
+        "rule": "reversal_1d",
+        "n": 6137,
+        "hits": 3094,
+        "accuracy": 0.5041551246537396,
+        "p_value": 0.26165661389813366,
+        "share_symbols_above_50": 0.5172413793103449
+      },
+      {
+        "rule": "momentum_5d",
+        "n": 6656,
+        "hits": 3325,
+        "accuracy": 0.49954927884615385,
+        "p_value": 0.5341871944384187,
+        "share_symbols_above_50": 0.3793103448275862
+      },
+      {
+        "rule": "market_1d",
+        "n": 6657,
+        "hits": 3303,
+        "accuracy": 0.4961694456962596,
+        "p_value": 0.7380433581807733,
+        "share_symbols_above_50": 0.5172413793103449
+      },
+      {
+        "rule": "majority",
+        "n": 6543,
+        "hits": 3406,
+        "accuracy": 0.5205563197310102,
+        "p_value": 0.00046049737039870176,
+        "share_symbols_above_50": 0.7241379310344828
+      }
+    ],
+    "decision": {
+      "chosen": null,
+      "p_threshold": 0.008333333333333333,
+      "baseline_accuracy": 0.5205563197310102,
+      "passed": []
+    }
+  },
+  "intraday": {
+    "continuous": {
+      "n": 70538,
+      "share_zero_moves": 0.5572173863733023,
+      "zero_rmse": 0.0017478569894549658,
+      "autoreg_rmse": 0.001797074854244136,
+      "autoreg_rmse_skill": -0.02815897701362724,
+      "autoreg_coverage": 0.8622019337094899,
+      "autoreg_width": 0.004872026944210638,
+      "autoreg_interval_score": 0.007717506641075543,
+      "intraday_std_coverage": 0.9154356517054637,
+      "intraday_std_width": 0.00564610655115783,
+      "intraday_std_interval_score": 0.007426607553281535
+    },
+    "direction_scores": [
+      {
+        "rule": "autoreg",
+        "n": 31230,
+        "hits": 18939,
+        "accuracy": 0.6064361191162344,
+        "p_value": 2.84371558901e-312,
+        "share_symbols_above_50": 1.0
+      },
+      {
+        "rule": "reversal",
+        "n": 31231,
+        "hits": 21521,
+        "accuracy": 0.6890909673081234,
+        "p_value": 0.0,
+        "share_symbols_above_50": 1.0
+      }
+    ],
+    "direction_decision": {
+      "chosen": "reversal",
+      "p_threshold": 0.025,
+      "baseline_accuracy": 0.5,
+      "passed": [
+        "reversal",
+        "autoreg"
+      ]
+    },
+    "days": 60
+  },
+  "pm": {
+    "continuous": {
+      "n": 1740,
+      "share_zero_moves": 0.41206896551724137,
+      "zero_rmse": 0.0025177181930288303,
+      "autoreg_rmse": 0.002450085932941644,
+      "autoreg_rmse_skill": 0.026862521895599567,
+      "autoreg_coverage": 0.7580459770114942,
+      "autoreg_width": 0.004767867990503985,
+      "autoreg_interval_score": 0.011514466946472035,
+      "intraday_std_coverage": 0.8143678160919541,
+      "intraday_std_width": 0.005441659643512946,
+      "intraday_std_interval_score": 0.0111222141006344
+    },
+    "direction_scores": [
+      {
+        "rule": "autoreg",
+        "n": 1023,
+        "hits": 609,
+        "accuracy": 0.5953079178885631,
+        "p_value": 5.883766092278385e-10,
+        "share_symbols_above_50": 0.8275862068965517
+      },
+      {
+        "rule": "reversal",
+        "n": 1023,
+        "hits": 671,
+        "accuracy": 0.6559139784946236,
+        "p_value": 5.947807876023088e-24,
+        "share_symbols_above_50": 0.9310344827586207
+      }
+    ],
+    "direction_decision": {
+      "chosen": "reversal",
+      "p_threshold": 0.025,
+      "baseline_accuracy": 0.5,
+      "passed": [
+        "reversal",
+        "autoreg"
+      ]
+    },
+    "days": 60
+  }
+}

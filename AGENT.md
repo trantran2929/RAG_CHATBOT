@@ -31,7 +31,7 @@ Vượt AGENT_MAX_STEPS → finalize (LLM trả lời không dùng tool) → END
 | `get_price_on_date(symbol, date)` | `stock_api.get_price_at_date` |
 | `get_market_summary()` | `stock_api.format_market_summary` |
 | `get_top_movers(direction, limit)` | `stock_api.format_top_stocks` |
-| `forecast_stock(symbol, horizon)` | `forecast_api` (dải giá EWMA / AutoReg trong phiên) |
+| `forecast_stock(symbol, horizon)` | `forecast_api` (dải giá EWMA / dải trong phiên) |
 | `get_weather_info(city, date)` | `weather_api` |
 | `get_current_time(question)` | `time_api.answer_time_query` |
 
