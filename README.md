@@ -44,6 +44,35 @@ một mã tăng hay giảm. Dự án gom ba việc đó về một màn hình v�
 
 ---
 
+## Giao diện
+
+![Bản đồ VN30 trong phiên, kèm khung tin mới theo mã](docs/images/ban-do-vn30.png)
+
+*Bản đồ VN30 lúc 9:02 sáng 23/12/2026, ảnh chụp từ bản chạy thật.*
+
+- **Bản đồ 3D**: mỗi ô là một mã trong rổ VN30. Ô càng cao thì giá trị giao dịch trong phiên càng
+  lớn. Màu ô theo % thay đổi: xanh tăng, đỏ giảm, vàng đứng giá. Tên mã và % nằm trên nóc ô.
+  Kéo chuột để xoay, cuộn chuột để phóng to, bấm vào một ô để mở panel chi tiết của mã đó (giá,
+  biểu đồ 30 phiên, tóm tắt tin CafeF do chatbot viết).
+- **Khung "Tin mới theo mã"** (góc trái dưới): hai loại mục.
+  - Mục *Biến động mạnh*: giải thích tự động khi một mã tăng/giảm mạnh, so với cả rổ, các mã cùng
+    ngành và tin liên quan.
+  - Mục tin CafeF vừa nạp: các mã liên quan và mức tác động của tin (tích cực/tiêu cực, mạnh/vừa/yếu).
+    Ô của mã có tin mới sẽ nhấp nháy trên bản đồ.
+- **Ô hỏi đáp** (giữa dưới): gõ hoặc bấm micro để hỏi chatbot bằng tiếng Việt. Camera bay tới các mã
+  được nhắc trong câu hỏi.
+- **Danh mục của tôi**: nhập các mã đang nắm giữ để xem lãi/lỗ theo giá trực tiếp và cảnh báo tập trung.
+
+![Dòng chạy giá trong phiên trên từng ô](docs/images/dong-chay-gia.png)
+
+*Đường giá trong phiên trên từng ô. Ảnh dùng dữ liệu minh họa, không phải giá thật.*
+
+- **Dòng chạy**: mỗi ô có đường giá trong phiên (mỗi 5 phút) dựng ở mép sau nóc ô. Đường xanh khi
+  giá đang trên giá tham chiếu, đỏ khi dưới. Vạch đứt là giá tham chiếu. Trong giờ giao dịch đường
+  chạy tiếp theo giá khớp mới; trước giờ mở cửa là đường của phiên gần nhất.
+
+---
+
 ## Kiến trúc
 
 ```mermaid

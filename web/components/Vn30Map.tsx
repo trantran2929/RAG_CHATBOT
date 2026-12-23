@@ -11,6 +11,12 @@ import type { Tile } from "@/lib/mapLayout";
 
 type Pulse = { direction: Direction; untilMs: number };
 const WHITE = new THREE.Color("#ffffff");
+const YAW = new THREE.Euler();
+
+/** Góc phương vị (quanh trục đứng) của camera; OrbitControls giữ trục up là +y nên góc này ổn định. */
+function cameraYaw(camera: THREE.Camera): number {
+  return YAW.setFromQuaternion(camera.quaternion, "YXZ").y;
+}
 
 // Font cục bộ (DejaVu Sans Bold, chỉ ký tự ASCII) để troika không phải tải font từ CDN.
 const LABEL_FONT = "/fonts/label-bold.ttf";
@@ -82,10 +88,10 @@ function TileBox({ tile, selected, pulse, highlighted, points, onSelect }: {
   // Chiều cao/vị trí chuyển dần khi giá trị giao dịch cập nhật; ô có tin mới thì phát sáng nhấp nháy.
   useFrame(({ clock, camera }, delta) => {
     const k = Math.min(1, delta * 3);
-    // Xoay nhãn phẳng quanh trục đứng theo hướng camera để chữ luôn đọc xuôi.
-    if (flatLabel.current && group.current) {
-      const az = Math.atan2(camera.position.x - group.current.position.x, camera.position.z - group.current.position.z);
-      flatLabel.current.rotation.set(-Math.PI / 2, az, 0, "YXZ");
+    // Xoay mọi nhãn phẳng theo cùng một góc phương vị của camera (không theo vị trí từng ô),
+    // để chữ đọc xuôi kể cả khi nhìn thẳng từ trên xuống.
+    if (flatLabel.current) {
+      flatLabel.current.rotation.set(-Math.PI / 2, cameraYaw(camera), 0, "YXZ");
     }
     height.current += (tile.height - height.current) * k;
     if (group.current) {

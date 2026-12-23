@@ -3,11 +3,20 @@ import types
 import unittest
 from unittest.mock import patch
 
-from modules.ingestion.preprocess import _to_time_ts, preprocess_articles
+from modules.ingestion.preprocess import _extract_symbols, _to_time_ts, preprocess_articles
 from modules.ingestion.scheduler import _doc_fingerprint, _filter_new_docs, run_ingestion_cycle
 
 
 class IngestionTests(unittest.TestCase):
+    def test_lowercase_vietnamese_words_are_not_tickers(self):
+        universe = {"TIN", "THU", "THI", "HAI", "VCI", "FPT"}
+        title = "Chứng khoán KIS tổ chức cuộc thi sáng tạo nội dung tài chính"
+        content = "Cuộc thi thu hút giới trẻ, tin vui thứ hai cho VCI và FPT. USD tăng."
+        self.assertEqual(_extract_symbols(title, content, universe | {"USD"}), ["VCI", "FPT"])
+
+    def test_real_uppercase_ticker_matching_a_word_is_kept(self):
+        self.assertEqual(_extract_symbols("THU tăng trần", "cổ phiếu THU và tin khác", {"THU", "TIN"}), ["THU"])
+
     def test_chunk_ids_are_stable_when_relative_time_changes(self):
         base = {
             "id": "article-1",
