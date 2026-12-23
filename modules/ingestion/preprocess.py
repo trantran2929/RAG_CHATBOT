@@ -110,13 +110,15 @@ def _extract_index_codes(text: str) -> List[str]:
     return out
 
 def _extract_symbols(title: str, content: str, universe: Set[str]) -> List[str]:
-    """Lọc token A-Z 2–5 ký tự, thuộc universe (vnstock), bỏ blacklist."""
+    """Lọc token viết HOA 2–5 ký tự, thuộc universe, bỏ blacklist, giữ thứ tự xuất hiện.
+
+    Không đổi văn bản sang chữ hoa trước khi lọc: chữ thường như "tin", "thu", "thi"
+    sẽ thành TIN/THU/THI và bị nhận nhầm là mã. Mã cổ phiếu trong tin luôn viết hoa.
+    """
     text = f"{title or ''} {content or ''}"
-    cands = set(TOKEN_RE.findall(text.upper()))
-    syms = [s for s in cands if s in universe and s not in SYMBOL_BLACKLIST]
     found = []
-    for token in TOKEN_RE.findall(text.upper()):
-        if token in syms and token not in found:
+    for token in TOKEN_RE.findall(text):
+        if token in universe and token not in SYMBOL_BLACKLIST and token not in found:
             found.append(token)
     return found
 
