@@ -39,6 +39,7 @@ export default function Home() {
   const [notifyState, setNotifyState] = useState<NotificationPermission | "unsupported">("unsupported");
   const [now, setNow] = useState(() => Date.now());
   const [intraday, setIntraday] = useState<IntradaySnapshot | null>(null);
+  const [intradayError, setIntradayError] = useState<string | null>(null);
   const watchRef = useRef<string[]>([]);
   watchRef.current = watchlist;
 
@@ -93,7 +94,10 @@ export default function Home() {
   // Đường giá trong phiên: tải lại mỗi phút (backend cache 60 giây); giữa hai lần tải,
   // giá mới từ luồng trực tiếp được nối vào cuối đường.
   useEffect(() => {
-    const load = () => fetchIntraday().then(setIntraday).catch(() => { /* bản đồ vẫn chạy khi thiếu đường giá */ });
+    // Bản đồ vẫn chạy khi thiếu đường giá, chỉ hiện dòng báo lỗi.
+    const load = () => fetchIntraday()
+      .then((r) => { setIntraday(r); setIntradayError(null); })
+      .catch((e: Error) => setIntradayError(e.message));
     load();
     const id = setInterval(load, INTRADAY_REFRESH_MS);
     return () => clearInterval(id);
@@ -151,6 +155,7 @@ export default function Home() {
           {meta.source === "daily" ? " · giá theo nến ngày" : ""}
         </p>
         {error && <p className="error">Không tải được dữ liệu: {error}</p>}
+        {intradayError && <p className="error">Chưa tải được đường giá trong phiên: {intradayError}</p>}
         {!loaded && <p>Đang tải dữ liệu VN30 từ backend…</p>}
         {!error && loaded && items.length === 0 && (
           <p className="error">Backend trả về danh sách VN30 rỗng.</p>
