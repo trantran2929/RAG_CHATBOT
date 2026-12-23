@@ -144,7 +144,7 @@ export default function Home() {
           Danh mục của tôi
         </button>
         <p>
-          Chiều cao: giá trị giao dịch phiên · Màu: % thay đổi · Đường trên ô: giá trong phiên
+          Chiều cao: giá trị giao dịch phiên · Màu: % thay đổi · Rê chuột/bấm vào ô: đường giá trong phiên
           {intraday?.session_date ? ` (${intraday.session_date.split("-").reverse().join("/")})` : ""}
         </p>
         <p>
@@ -184,6 +184,7 @@ export default function Home() {
       {tile && (
         <TickerPanel
           tile={tile}
+          intraday={series?.[tile.symbol]}
           watched={watchlist.includes(tile.symbol)}
           pushedMove={latestMoveFor(moves, tile.symbol)}
           onToggleWatch={() => toggleWatch(tile.symbol)}

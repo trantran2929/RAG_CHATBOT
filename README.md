@@ -63,11 +63,12 @@ một mã tăng hay giảm. Dự án gom ba việc đó về một màn hình v�
   được nhắc trong câu hỏi.
 - **Danh mục của tôi**: nhập các mã đang nắm giữ để xem lãi/lỗ theo giá trực tiếp và cảnh báo tập trung.
 
-![Dòng chạy giá trong phiên trên từng ô](docs/images/dong-chay-gia.png)
+![Thẻ đường giá trong phiên khi rê chuột vào ô](docs/images/dong-chay-gia.png)
 
-*Đường giá trong phiên trên từng ô. Ảnh dùng dữ liệu minh họa, không phải giá thật.*
+*Thẻ đường giá trong phiên khi rê chuột vào một ô. Ảnh dùng dữ liệu minh họa, không phải giá thật.*
 
-- **Dòng chạy**: mỗi ô có đường giá trong phiên (mỗi 5 phút) dựng ở mép sau nóc ô. Đường xanh khi
+- **Dòng chạy**: rê chuột hoặc bấm vào một ô để hiện thẻ đường giá trong phiên (mỗi 5 phút) phía trên ô;
+  bảng chi tiết bên phải cũng có đường này. Đường xanh khi
   giá đang trên giá tham chiếu, đỏ khi dưới. Vạch đứt là giá tham chiếu. Trong giờ giao dịch đường
   chạy tiếp theo giá khớp mới; trước giờ mở cửa là đường của phiên gần nhất.
 
