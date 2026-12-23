@@ -46,9 +46,9 @@ một mã tăng hay giảm. Dự án gom ba việc đó về một màn hình v�
 
 ## Giao diện
 
-![Bản đồ VN30 trong phiên, kèm khung tin mới theo mã](docs/images/ban-do-vn30.png)
+![Bản đồ VN30, thẻ đường giá trong phiên của STB và bảng chi tiết](docs/images/ban-do-vn30.png)
 
-*Bản đồ VN30 lúc 9:02 sáng 23/12/2026, ảnh chụp từ bản chạy thật.*
+*Bản chạy thật lúc 15:42 ngày 23/12/2026: đang chọn STB, phía trên ô là thẻ đường giá trong phiên, bên phải là bảng chi tiết, góc trái dưới là khung tin mới theo mã.*
 
 - **Bản đồ 3D**: mỗi ô là một mã trong rổ VN30. Ô càng cao thì giá trị giao dịch trong phiên càng
   lớn. Màu ô theo % thay đổi: xanh tăng, đỏ giảm, vàng đứng giá. Tên mã và % nằm trên nóc ô.
@@ -61,20 +61,10 @@ một mã tăng hay giảm. Dự án gom ba việc đó về một màn hình v�
 - **Ô hỏi đáp** (giữa dưới): gõ hoặc bấm micro để hỏi chatbot bằng tiếng Việt. Camera bay tới các mã
   được nhắc trong câu hỏi.
 - **Danh mục của tôi**: nhập các mã đang nắm giữ để xem lãi/lỗ theo giá trực tiếp và cảnh báo tập trung.
-
-![Thẻ đường giá trong phiên khi rê chuột vào ô](docs/images/dong-chay-gia.png)
-
-*Thẻ đường giá trong phiên khi rê chuột vào một ô. Ảnh dùng dữ liệu minh họa, không phải giá thật.*
-
 - **Dòng chạy**: bản đồ không vẽ đường trên ô cho gọn; rê chuột hoặc bấm vào một ô thì hiện thẻ đường
   giá trong phiên (mỗi 5 phút) phía trên ô, luôn quay về phía người xem. Đường xanh khi giá đang trên
   giá tham chiếu, đỏ khi dưới, vạch đứt là giá tham chiếu. Trong giờ giao dịch đường chạy tiếp theo
   giá khớp mới; trước giờ mở cửa là đường của phiên gần nhất.
-
-<img src="docs/images/bang-chi-tiet.png" alt="Bảng chi tiết của một mã" width="340">
-
-*Bảng chi tiết khi bấm vào ACB. Ảnh dùng dữ liệu minh họa.*
-
 - **Bảng chi tiết** (bên phải): giá, % thay đổi, giá trị giao dịch; biểu đồ *Trong phiên* và
   *30 phiên gần nhất*; nút *Hỏi vì sao … tăng/giảm*; tóm tắt tin CafeF do chatbot viết kèm nguồn;
   nút *Theo dõi* để nhận cảnh báo tin mới của mã.
