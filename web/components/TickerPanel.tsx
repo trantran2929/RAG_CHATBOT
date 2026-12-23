@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { explainMove, fetchHistory, summarizeNews, type HistoryRow } from "@/lib/api";
 import type { MoveExplanation } from "@/lib/live";
 import { formatBillion, type Tile } from "@/lib/mapLayout";
+import { stripMarkdown } from "@/lib/text";
+import { chartGeometry, lineColor, type Point } from "@/lib/intraday";
 
 function Sparkline({ rows }: { rows: HistoryRow[] }) {
   if (rows.length < 2) return null;
@@ -24,6 +26,23 @@ function Sparkline({ rows }: { rows: HistoryRow[] }) {
   );
 }
 
+/** Đường giá trong phiên (thang gồm cả giá tham chiếu, vạch đứt là tham chiếu). */
+function IntradayChart({ points, reference }: { points: Point[]; reference: number | null }) {
+  const w = 280;
+  const h = 80;
+  const { line, ref } = chartGeometry(points, reference, w, h);
+  if (line.length < 2) return null;
+  const pts = line.map(([x, y]) => `${x + w / 2},${h - y}`).join(" ");
+  return (
+    <svg width={w} height={h} role="img" aria-label="Giá trong phiên">
+      {ref !== null && (
+        <line x1={0} x2={w} y1={h - ref} y2={h - ref} stroke="#6b7280" strokeDasharray="4 4" strokeWidth={1} />
+      )}
+      <polyline points={pts} fill="none" stroke={lineColor(points, reference)} strokeWidth={2} />
+    </svg>
+  );
+}
+
 function WhyMoved({ symbol, pushed }: { symbol: string; pushed: MoveExplanation | null }) {
   const [move, setMove] = useState<MoveExplanation | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
@@ -38,7 +57,7 @@ function WhyMoved({ symbol, pushed }: { symbol: string; pushed: MoveExplanation 
   return (
     <>
       <h3>Vì sao biến động?</h3>
-      {shown && <div className="summary">{shown.text}</div>}
+      {shown && <div className="summary">{stripMarkdown(shown.text)}</div>}
       {shown && shown.news.length > 0 && (
         <ul className="sources">
           {shown.news.slice(0, 3).map((n, i) => (
@@ -55,8 +74,9 @@ function WhyMoved({ symbol, pushed }: { symbol: string; pushed: MoveExplanation 
   );
 }
 
-export default function TickerPanel({ tile, watched, pushedMove, onToggleWatch, onClose }: {
+export default function TickerPanel({ tile, intraday, watched, pushedMove, onToggleWatch, onClose }: {
   tile: Tile;
+  intraday?: Point[];
   watched: boolean;
   pushedMove: MoveExplanation | null;
   onToggleWatch: () => void;
@@ -97,12 +117,19 @@ export default function TickerPanel({ tile, watched, pushedMove, onToggleWatch, 
         </span>{" "}
         · GTGD {formatBillion(tile.trading_value)}
       </p>
+      {intraday && intraday.length > 1 && (
+        <>
+          <h3>Trong phiên</h3>
+          <IntradayChart points={intraday} reference={tile.reference} />
+          <h3>30 phiên gần nhất</h3>
+        </>
+      )}
       <Sparkline rows={history} />
       <WhyMoved symbol={tile.symbol} pushed={pushedMove} />
       <h3>Tin tức CafeF</h3>
       {error && <p className="error">Không tóm tắt được: {error}</p>}
       {!error && summary === null && <p className="muted">Chatbot đang đọc tin…</p>}
-      {summary && <div className="summary">{summary}</div>}
+      {summary && <div className="summary">{stripMarkdown(summary)}</div>}
       {sources.length > 0 && (
         <ul className="sources">
           {sources.slice(0, 5).map((s, i) => (

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { askChat } from "@/lib/api";
 import { cleanForSpeech, resolveFocus, type Focus } from "@/lib/voice";
+import { stripMarkdown } from "@/lib/text";
 
 // Web Speech API chưa có trong lib DOM của TypeScript: khai báo phần dùng tới.
 type Recognition = {
@@ -106,7 +107,7 @@ export default function VoiceBar({ items, onFocus }: {
         <div className="voice-answer">
           {status === "thinking" && <p className="muted">Đang hỏi trợ lý…</p>}
           {error && <p className="error">{error}</p>}
-          {answer && <p>{answer.replace(/\*\*|__/g, "")}</p>}
+          {answer && <p>{stripMarkdown(answer)}</p>}
         </div>
       )}
       <form onSubmit={(e) => { e.preventDefault(); ask(text); }}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { impactColor, matchesWatchlist, type MoveExplanation, type NewsAlert } from "@/lib/live";
+import { stripMarkdown } from "@/lib/text";
 
 function timeLabel(ts: number): string {
   return new Date(ts * 1000).toLocaleTimeString("vi-VN", {
@@ -44,7 +45,7 @@ export default function AlertFeed({ alerts, moves, watchlist, onlyWatched, setOn
                     Biến động mạnh {pct === null ? "" : `${pct > 0 ? "+" : ""}${pct.toFixed(2)}%`}
                   </span>
                 </div>
-                <p className="reason">{m.text}</p>
+                <p className="reason">{stripMarkdown(m.text)}</p>
               </li>
             );
           })}

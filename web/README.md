@@ -4,7 +4,8 @@ Frontend hiển thị rổ VN30 dạng khối 3D:
 
 - **Chiều cao**: giá trị giao dịch phiên gần nhất (giá × khối lượng), thang căn bậc hai.
 - **Màu**: % thay đổi so với phiên trước (xanh tăng, đỏ giảm, vàng đứng giá, đậm dần tới ±4%).
-- **Dòng chạy**: mỗi ô có đường giá trong phiên (mỗi 5 phút) dựng ở mép sau nóc ô, vạch đứt là giá
+- **Dòng chạy**: rê chuột hoặc bấm vào ô để hiện thẻ đường giá trong phiên (mỗi 5 phút) phía trên ô,
+  bảng chi tiết bên phải cũng vẽ đường này; vạch đứt là giá
   tham chiếu, chấm cuối là giá mới nhất. Đường tải lại mỗi phút và nối thêm giá khớp từ luồng
   trực tiếp; trước giờ mở cửa là đường của phiên gần nhất. Tên mã và % nằm phẳng trên nóc ô.
 - **Bấm vào mã**: panel bên phải có giá, biểu đồ 30 phiên và chatbot tóm tắt tin CafeF của mã đó.

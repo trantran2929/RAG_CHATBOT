@@ -52,8 +52,7 @@ một mã tăng hay giảm. Dự án gom ba việc đó về một màn hình v�
 
 - **Bản đồ 3D**: mỗi ô là một mã trong rổ VN30. Ô càng cao thì giá trị giao dịch trong phiên càng
   lớn. Màu ô theo % thay đổi: xanh tăng, đỏ giảm, vàng đứng giá. Tên mã và % nằm trên nóc ô.
-  Kéo chuột để xoay, cuộn chuột để phóng to, bấm vào một ô để mở panel chi tiết của mã đó (giá,
-  biểu đồ 30 phiên, tóm tắt tin CafeF do chatbot viết).
+  Kéo chuột để xoay, cuộn chuột để phóng to, bấm vào một ô để mở bảng chi tiết của mã đó.
 - **Khung "Tin mới theo mã"** (góc trái dưới): hai loại mục.
   - Mục *Biến động mạnh*: giải thích tự động khi một mã tăng/giảm mạnh, so với cả rổ, các mã cùng
     ngành và tin liên quan.
@@ -63,13 +62,22 @@ một mã tăng hay giảm. Dự án gom ba việc đó về một màn hình v�
   được nhắc trong câu hỏi.
 - **Danh mục của tôi**: nhập các mã đang nắm giữ để xem lãi/lỗ theo giá trực tiếp và cảnh báo tập trung.
 
-![Dòng chạy giá trong phiên trên từng ô](docs/images/dong-chay-gia.png)
+![Thẻ đường giá trong phiên khi rê chuột vào ô](docs/images/dong-chay-gia.png)
 
-*Đường giá trong phiên trên từng ô. Ảnh dùng dữ liệu minh họa, không phải giá thật.*
+*Thẻ đường giá trong phiên khi rê chuột vào một ô. Ảnh dùng dữ liệu minh họa, không phải giá thật.*
 
-- **Dòng chạy**: mỗi ô có đường giá trong phiên (mỗi 5 phút) dựng ở mép sau nóc ô. Đường xanh khi
-  giá đang trên giá tham chiếu, đỏ khi dưới. Vạch đứt là giá tham chiếu. Trong giờ giao dịch đường
-  chạy tiếp theo giá khớp mới; trước giờ mở cửa là đường của phiên gần nhất.
+- **Dòng chạy**: bản đồ không vẽ đường trên ô cho gọn; rê chuột hoặc bấm vào một ô thì hiện thẻ đường
+  giá trong phiên (mỗi 5 phút) phía trên ô, luôn quay về phía người xem. Đường xanh khi giá đang trên
+  giá tham chiếu, đỏ khi dưới, vạch đứt là giá tham chiếu. Trong giờ giao dịch đường chạy tiếp theo
+  giá khớp mới; trước giờ mở cửa là đường của phiên gần nhất.
+
+<img src="docs/images/bang-chi-tiet.png" alt="Bảng chi tiết của một mã" width="340">
+
+*Bảng chi tiết khi bấm vào ACB. Ảnh dùng dữ liệu minh họa.*
+
+- **Bảng chi tiết** (bên phải): giá, % thay đổi, giá trị giao dịch; biểu đồ *Trong phiên* và
+  *30 phiên gần nhất*; nút *Hỏi vì sao … tăng/giảm*; tóm tắt tin CafeF do chatbot viết kèm nguồn;
+  nút *Theo dõi* để nhận cảnh báo tin mới của mã.
 
 ---
 
@@ -257,6 +265,7 @@ python main.py
 | `GET /stocks/{symbol}/explain-move` | Giải thích vì sao mã biến động |
 | `GET /market/indices?codes=VNINDEX,VN30,HNX,UPCOM` | Các chỉ số thị trường |
 | `GET /market/vn30` | Dữ liệu rổ VN30 cho bản đồ 3D |
+| `GET /market/vn30/intraday` | Đường giá trong phiên của từng mã VN30 (mỗi 5 phút) |
 | `GET /live/stream` | Luồng SSE: sự kiện `vn30`, `alert`, `move`, `status` |
 | `GET /news/alerts` | Cảnh báo tin gần đây theo mã |
 | `POST /portfolio/analyze` | Lãi lỗ, tỷ trọng và cảnh báo tập trung của danh mục |
