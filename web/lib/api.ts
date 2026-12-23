@@ -1,3 +1,4 @@
+import type { IntradaySnapshot } from "./intraday.ts";
 import type { MoveExplanation } from "./live.ts";
 import type { Vn30Item } from "./mapLayout.ts";
 import type { Holding, PortfolioAnalysis } from "./portfolio.ts";
@@ -27,6 +28,8 @@ export type Vn30Snapshot = {
 };
 
 export const fetchVn30 = () => call<Vn30Snapshot>("/market/vn30");
+
+export const fetchIntraday = () => call<IntradaySnapshot>("/market/vn30/intraday");
 
 /** URL luồng SSE; EventSource không gửi được header nên API key đi qua query. */
 export function liveStreamUrl(since = 0): string {

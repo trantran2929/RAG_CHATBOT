@@ -7,7 +7,8 @@ import AlertFeed from "@/components/AlertFeed";
 import PortfolioPanel from "@/components/PortfolioPanel";
 import TickerPanel from "@/components/TickerPanel";
 import VoiceBar from "@/components/VoiceBar";
-import { fetchVn30, liveStreamUrl, type Vn30Snapshot } from "@/lib/api";
+import { fetchIntraday, fetchVn30, liveStreamUrl, type Vn30Snapshot } from "@/lib/api";
+import { appendLive, type IntradaySnapshot, type Point } from "@/lib/intraday";
 import { activePulses, latestMoveFor, mergeAlerts, shouldNotify, type MoveExplanation, type NewsAlert } from "@/lib/live";
 import { layoutTiles, type Vn30Item } from "@/lib/mapLayout";
 import { focusTarget, type Focus } from "@/lib/voice";
@@ -15,6 +16,7 @@ import { focusTarget, type Focus } from "@/lib/voice";
 const Vn30Map = dynamic(() => import("@/components/Vn30Map"), { ssr: false });
 
 const WATCHLIST_KEY = "vn30-watchlist";
+const INTRADAY_REFRESH_MS = 60_000;
 type LiveState = "connecting" | "live" | "retrying";
 
 function notifySupport(): NotificationPermission | "unsupported" {
@@ -36,6 +38,7 @@ export default function Home() {
   const [onlyWatched, setOnlyWatched] = useState(false);
   const [notifyState, setNotifyState] = useState<NotificationPermission | "unsupported">("unsupported");
   const [now, setNow] = useState(() => Date.now());
+  const [intraday, setIntraday] = useState<IntradaySnapshot | null>(null);
   const watchRef = useRef<string[]>([]);
   watchRef.current = watchlist;
 
@@ -87,6 +90,15 @@ export default function Home() {
     return () => es.close();
   }, [applySnapshot]);
 
+  // Đường giá trong phiên: tải lại mỗi phút (backend cache 60 giây); giữa hai lần tải,
+  // giá mới từ luồng trực tiếp được nối vào cuối đường.
+  useEffect(() => {
+    const load = () => fetchIntraday().then(setIntraday).catch(() => { /* bản đồ vẫn chạy khi thiếu đường giá */ });
+    load();
+    const id = setInterval(load, INTRADAY_REFRESH_MS);
+    return () => clearInterval(id);
+  }, []);
+
   const toggleWatch = (symbol: string) => {
     setWatchlist((cur) => {
       const next = cur.includes(symbol) ? cur.filter((s) => s !== symbol) : [...cur, symbol];
@@ -96,6 +108,17 @@ export default function Home() {
   };
 
   const tiles = useMemo(() => layoutTiles(items), [items]);
+  const series = useMemo(() => {
+    if (!intraday) return undefined;
+    const out: Record<string, Point[]> = {};
+    const ts = meta.updated_at ? Math.floor(new Date(meta.updated_at).getTime() / 1000) : 0;
+    const stepSec = (intraday.step_min || 5) * 60;
+    for (const [sym, pts] of Object.entries(intraday.series)) {
+      const close = items.find((i) => i.symbol === sym)?.close ?? null;
+      out[sym] = meta.trading && ts ? appendLive(pts, ts, close, stepSec) : pts;
+    }
+    return out;
+  }, [intraday, items, meta.updated_at, meta.trading]);
   const pulses = useMemo(() => activePulses(alerts, now), [alerts, now]);
   const tile = tiles.find((t) => t.symbol === selected) ?? null;
   // Chỉ tính lại điểm bay khi câu hỏi đổi, không phải mỗi lần giá cập nhật.
@@ -116,7 +139,10 @@ export default function Home() {
         <button className="open-portfolio" onClick={() => { setSelected(null); setShowPortfolio(true); }}>
           Danh mục của tôi
         </button>
-        <p>Chiều cao: giá trị giao dịch phiên · Màu: % thay đổi</p>
+        <p>
+          Chiều cao: giá trị giao dịch phiên · Màu: % thay đổi · Đường trên ô: giá trong phiên
+          {intraday?.session_date ? ` (${intraday.session_date.split("-").reverse().join("/")})` : ""}
+        </p>
         <p>
           <span className={`dot ${liveState}`} />{" "}
           {liveState === "live" ? (meta.trading ? "Trực tiếp" : "Đã kết nối (ngoài giờ giao dịch)")
@@ -131,7 +157,7 @@ export default function Home() {
         )}
       </div>
       <Vn30Map tiles={tiles} selected={selected} onSelect={(s) => { setShowPortfolio(false); setSelected(s); }}
-        pulses={pulses} focus={cameraFocus} highlighted={voiceFocus?.symbols} />
+        pulses={pulses} focus={cameraFocus} highlighted={voiceFocus?.symbols} series={series} />
       <VoiceBar items={items} onFocus={(f) => { setVoiceFocus(f); if (f?.symbols.length === 1) { setShowPortfolio(false); setSelected(f.symbols[0]); } }} />
       <AlertFeed
         alerts={alerts}

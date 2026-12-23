@@ -86,6 +86,51 @@ def vn30_snapshot() -> Dict[str, Any]:
     }
 
 
+INTRADAY_STEP_MIN = int(os.getenv("INTRADAY_STEP_MIN", "5"))
+
+
+def vn30_intraday(step_min: int = INTRADAY_STEP_MIN) -> Dict[str, Any]:
+    """Đường giá trong phiên của từng mã VN30 cho bản đồ 3D.
+
+    Lấy nến 1 phút, chỉ giữ ngày giao dịch gần nhất của mỗi mã (trước giờ mở cửa là
+    phiên hôm trước) và lấy mẫu mỗi `step_min` phút (giữ nến cuối cùng). Mỗi điểm là
+    [epoch giây, giá đóng cửa VNĐ].
+    """
+    import pandas as pd
+
+    from modules.api import vci_client
+
+    symbols = vci_client.symbols_by_group("VN30")
+    frames = vci_client.intraday_board(symbols)
+    if not frames:
+        raise RuntimeError("Vietcap không trả về nến 1 phút cho VN30")
+
+    series = {}
+    session_date = None
+    for symbol, frame in frames.items():
+        closes = frame["close"].dropna()
+        if closes.empty:
+            continue
+        last_day = closes.index[-1].date()
+        day = closes[closes.index.date == last_day]
+        step = max(1, int(step_min))
+        sampled = day.iloc[::step]
+        if sampled.index[-1] != day.index[-1]:
+            sampled = pd.concat([sampled, day.iloc[[-1]]])
+        series[symbol] = [
+            [int(VN_TZ.localize(ts.to_pydatetime()).timestamp()), float(px)]
+            for ts, px in sampled.items()
+        ]
+        session_date = max(session_date, last_day) if session_date else last_day
+    return {
+        "group": "VN30",
+        "step_min": step_min,
+        "session_date": session_date.isoformat() if session_date else None,
+        "updated_at": datetime.now(VN_TZ).isoformat(timespec="seconds"),
+        "series": series,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Chấm mức tác động của tin
 # ---------------------------------------------------------------------------

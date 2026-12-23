@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import time
 from datetime import datetime
-from typing import Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 import pandas as pd
 import pytz
@@ -130,6 +130,29 @@ def intraday(symbol: str, minutes: int = 600) -> pd.DataFrame:
     """Nến 1 phút gần nhất (đơn vị như history)."""
     blocks = _ohlc([symbol], "ONE_MINUTE", _end_ts(None), minutes)
     return _to_thousand_vnd(_parse_ohlc_block(blocks[0] if blocks else {}), symbol)
+
+
+def intraday_board(symbols: Iterable[str], minutes: int = 600) -> Dict[str, pd.DataFrame]:
+    """Nến 1 phút của nhiều mã trong một lần gọi (giá theo VNĐ như `price_board`).
+
+    Trả dict mã → DataFrame; mã không có dữ liệu thì bỏ qua.
+    """
+    symbols = [str(s).strip().upper() for s in symbols if str(s).strip()]
+    out: Dict[str, pd.DataFrame] = {}
+    for start in range(0, len(symbols), 50):
+        chunk = symbols[start:start + 50]
+        blocks = _ohlc(chunk, "ONE_MINUTE", _end_ts(None), minutes)
+        if not blocks and len(chunk) > 1:
+            blocks = [(_ohlc([sym], "ONE_MINUTE", _end_ts(None), minutes) or [{}])[0] for sym in chunk]
+        if blocks and all(isinstance(b, dict) and b.get("symbol") for b in blocks):
+            pairs = [(str(b["symbol"]).upper(), b) for b in blocks]
+        else:
+            pairs = list(zip(chunk, blocks))
+        for symbol, block in pairs:
+            frame = _parse_ohlc_block(block)
+            if not frame.empty:
+                out[symbol] = frame
+    return out
 
 
 def price_board(symbols: Iterable[str]) -> pd.DataFrame:
@@ -254,5 +277,5 @@ def symbols_by_group(group: str) -> List[str]:
 
 
 __all__ = [
-    "VCIError", "history", "intraday", "price_board", "live_board", "all_symbols", "symbols_by_group",
+    "VCIError", "history", "intraday", "intraday_board", "price_board", "live_board", "all_symbols", "symbols_by_group",
 ]
